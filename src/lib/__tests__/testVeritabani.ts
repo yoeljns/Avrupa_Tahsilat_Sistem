@@ -3,8 +3,8 @@ import path from 'node:path'
 import { Pool, types } from 'pg'
 
 // TEST ARACI: gerçek Postgres'te (yerel, PG_TEST_SOCKET) Supabase benzeri bir
-// veritabanı kurar — auth taslağı + roller, TÜM göçler sırayla, Supabase'in
-// varsayılan hibeleri, dört kullanıcı ve gerçekçi hacimde sentetik veri.
+// veritabanı kurar — auth taslağı + roller, Supabase'in varsayılan hibeleri,
+// TÜM göçler sırayla, dört kullanıcı ve gerçekçi hacimde sentetik veri.
 // Üretimde KULLANILMAZ.
 
 export const SOCKET = process.env.PG_TEST_SOCKET
@@ -26,6 +26,19 @@ do $do$ begin
   if not exists (select from pg_roles where rolname='anon') then create role anon nologin; end if;
   if not exists (select from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
 end $do$;
+`
+
+/**
+ * Supabase'in public şemasındaki VARSAYILAN hibeleri — göçlerden ÖNCE kurulur ki
+ * yerel veritabanı canlıyla aynı yerden başlasın: postgres'in oluşturduğu her
+ * tablo / fonksiyon / dizi üç API rolüne açık doğar. 0011_guvenlik.sql bunları
+ * daraltır; ondan sonraki göçler gereken hibeyi AÇIKÇA vermek zorundadır.
+ */
+export const SUPABASE_VARSAYILAN_HIBELER = `
+grant usage on schema public to anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant all on functions to anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant all on sequences to anon, authenticated, service_role;
 `
 
 export const KULLANICI = {
@@ -57,13 +70,8 @@ export async function testVeritabaniKur(ad: string, opts: { gocler?: string[] } 
   await p.end()
   const pool = new Pool({ host: SOCKET, port: PORT, user: 'postgres', database: ad, max: 6 })
   await pool.query(AUTH_STUB)
+  await pool.query(SUPABASE_VARSAYILAN_HIBELER)
   for (const f of opts.gocler ?? gocler()) await pool.query(gocSql(f))
-  // Supabase'in varsayılan hibeleri (yerel Postgres'te elle verilir)
-  await pool.query(`
-    grant usage on schema public to authenticated, anon, service_role;
-    grant select on all tables in schema public to authenticated;
-    grant all on all tables in schema public to service_role;
-  `)
   const { YONETICI, TAHSILAT, PAZ, PASIF } = KULLANICI
   await pool.query(
     `insert into auth.users (id, email) values ($1,'y@t.local'), ($2,'t@t.local'), ($3,'paz@t.local'), ($4,'pasif@t.local')`,
@@ -138,19 +146,21 @@ from generate_series(1, 1200) g;
 
 /**
  * SQL'i verilen kullanıcı olarak çalıştırır (RLS geçerli). uid = null → anonim.
- * Her çağrı kendi işleminde yürür ve geri alınır.
+ * Her çağrı kendi işleminde yürür ve geri alınır. `ekIddia`: oturum jetonuna
+ * eklenecek iddialar (ör. { iat: 1766400000 }).
  */
 export async function kullaniciOlarak<T = Record<string, unknown>>(
   pool: Pool,
   uid: string | null,
   sql: string,
   params: unknown[] = [],
+  ekIddia: Record<string, unknown> = {},
 ): Promise<T[]> {
   const c = await pool.connect()
   try {
     await c.query('begin')
     if (uid) {
-      await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: uid, role: 'authenticated' })])
+      await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: uid, role: 'authenticated', ...ekIddia })])
       await c.query('set local role authenticated')
     } else {
       await c.query('set local role anon')

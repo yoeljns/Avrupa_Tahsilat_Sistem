@@ -1,11 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, CircleHelp, LogOut, Menu, UserRound, X } from 'lucide-react'
 import FirmaArama from '@/components/FirmaArama'
 import type { Role } from '@/lib/auth'
+import { cikisYap } from '@/lib/cikis'
 
 // ÜST ÇUBUK — sayfa kayarken yerinde durur (yazdırmada gizlenir).
 //   geniş ekran : marka · sayfalar | yönetim sayfaları · firma arama · Yardım · kullanıcı menüsü
@@ -47,7 +48,6 @@ const ODAK = 'focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:out
 
 export default function Nav({ role, email }: NavProps) {
   const pathname = usePathname()
-  const router = useRouter()
   const [menuAcik, setMenuAcik] = useState(false)
   const [kullaniciAcik, setKullaniciAcik] = useState(false)
   const kullaniciKutusu = useRef<HTMLDivElement>(null)
@@ -78,9 +78,8 @@ export default function Nav({ role, email }: NavProps) {
   }, [kullaniciAcik, menuAcik])
 
   async function logout() {
-    await fetch('/api/auth/logout', { method: 'POST' })
-    router.push('/login')
-    router.refresh()
+    // Tam sayfa geçişiyle giriş sayfasına gider (bkz. lib/cikis.ts)
+    await cikisYap()
   }
 
   const etkinMi = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(href + '/'))

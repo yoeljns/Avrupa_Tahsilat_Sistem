@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
 import { apiSession } from '@/lib/auth'
-import { supabaseUrl } from '@/lib/env'
 import { createServerSupabase } from '@/lib/supabase/server'
 
 export const runtime = 'nodejs'
@@ -8,7 +7,7 @@ export const dynamic = 'force-dynamic'
 
 // TEŞHİS: "sayfa geçişi neden yavaş?" sorusunu TAHMİNLE değil ÖLÇÜMLE yanıtlar.
 // Uygulamanın koştuğu bölge ile veritabanı arasındaki gerçek gidiş-dönüş
-// süresini ölçer. Yalnız oturumlu kullanıcı çağırabilir; anahtar sızdırmaz.
+// süresini ölçer. Yalnız YÖNETİCİ çağırabilir; anahtar ve sunucu adresi döndürmez.
 
 async function olc(etiket: string, isi: () => PromiseLike<unknown>) {
   const t0 = performance.now()
@@ -22,9 +21,9 @@ async function olc(etiket: string, isi: () => PromiseLike<unknown>) {
 }
 
 export async function GET() {
-  const session = await apiSession()
+  const session = await apiSession(['yonetici'])
   if (!session) {
-    return NextResponse.json({ hata: 'Oturum gerekli' }, { status: 401 })
+    return NextResponse.json({ hata: 'Bu teşhis ucu yalnız yöneticiye açıktır.' }, { status: 403, headers: { 'Cache-Control': 'no-store' } })
   }
 
   const supabase = await createServerSupabase()
@@ -42,17 +41,9 @@ export async function GET() {
   const dbTurlari = olcumler.filter((o) => o.adim.startsWith('db-tur-') && !o.hata).map((o) => o.ms)
   const enHizliTur = dbTurlari.length > 0 ? Math.min(...dbTurlari) : null
 
-  let dbHost: string | null = null
-  try {
-    dbHost = new URL(supabaseUrl()).host
-  } catch {
-    dbHost = null
-  }
-
   return NextResponse.json(
     {
       sunucu_bolgesi: process.env.VERCEL_REGION ?? 'yerel',
-      veritabani_host: dbHost,
       en_hizli_db_turu_ms: enHizliTur,
       yorum:
         enHizliTur === null

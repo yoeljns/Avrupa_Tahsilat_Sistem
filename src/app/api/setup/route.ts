@@ -1,14 +1,25 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { randomBytes } from 'node:crypto'
 import { createAdminSupabase } from '@/lib/supabase/admin'
 import { setupSecret } from '@/lib/env'
+import { denemeBasarili, denemeBaslat, retYaniti } from '@/lib/guvenlik/denemeSiniri'
+import { geciciSifre } from '@/lib/guvenlik/geciciSifre'
+import { gizliEsit } from '@/lib/guvenlik/gizli'
+import { istemciIp } from '@/lib/guvenlik/istemciIp'
+import { oturumlariKapat } from '@/lib/guvenlik/oturumKapat'
+import { isaretle } from '@/lib/guvenlik/sifirlamaIsareti'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
 // Tek seferlik kurulum: başlangıç kullanıcılarını oluşturur.
 // SETUP_SECRET ile korunur; kurulum tamamlandıysa ikinci kez çalışmaz.
+//
+// GÜVENLİK:
+//  * "Kurulum tamamlandı" denetimi anahtardan ÖNCE yapılır: kurulum bittikten sonra
+//    uç, anahtar doğru mu yanlış mı hiçbir şey söylemez (anahtar denenemez).
+//  * Anahtar sabit sürede karşılaştırılır; yanlış denemeler sınırlıdır.
+//  * Oluşturulan şifreler geçicidir: her kullanıcı ilk girişte değiştirmek zorundadır.
 
 const SEED_USERS: Array<{ email: string; role: 'yonetici' | 'pazarlamaci'; fullName: string }> = [
   { email: 'yy@avrupagroup.com', role: 'yonetici', fullName: 'Yönetici' },
@@ -19,30 +30,17 @@ const SEED_USERS: Array<{ email: string; role: 'yonetici' | 'pazarlamaci'; fullN
   { email: 'levent@avrupagroup.com', role: 'pazarlamaci', fullName: 'Levent' },
 ]
 
-function tempPassword(): string {
-  // Okunaklı geçici şifre: Tahsilat-XXXX-XXXX (karışan karakterler yok)
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-  const pick = (n: number) =>
-    Array.from(randomBytes(n))
-      .map((b) => alphabet[b % alphabet.length])
-      .join('')
-  return `Tahsilat-${pick(4)}-${pick(4)}`
-}
+const Body = z.object({ secret: z.string().min(1).max(500) })
 
-const Body = z.object({ secret: z.string().min(1) })
+const ONBELLEKSIZ = { 'Cache-Control': 'no-store' }
 
 export async function POST(request: Request) {
   const expected = setupSecret()
   if (!expected) {
     return NextResponse.json(
       { error: "SETUP_SECRET ortam değişkeni tanımlı değil. Vercel > Settings > Environment Variables'a ekleyip yeniden deploy edin." },
-      { status: 500 },
+      { status: 500, headers: ONBELLEKSIZ },
     )
-  }
-
-  const parsed = Body.safeParse(await request.json().catch(() => null))
-  if (!parsed.success || parsed.data.secret !== expected) {
-    return NextResponse.json({ error: 'Kurulum anahtarı hatalı.' }, { status: 403 })
   }
 
   let admin
@@ -56,10 +54,11 @@ export async function POST(request: Request) {
           (e instanceof Error ? e.message : 'Supabase yapılandırması eksik.') +
           ' Önce Vercel > Storage üzerinden Supabase bağlantısını kurun (README adım 2), sonra Redeploy yapın.',
       },
-      { status: 500 },
+      { status: 500, headers: ONBELLEKSIZ },
     )
   }
 
+  // 1) Kurulum zaten tamamlandıysa: anahtara BAKMADAN dur
   const { data: settings, error: settingsError } = await admin
     .from('app_settings')
     .select('value')
@@ -67,22 +66,35 @@ export async function POST(request: Request) {
     .maybeSingle()
 
   if (settingsError) {
+    console.error('[kurulum] ayarlar okunamadı:', settingsError.message)
     return NextResponse.json(
-      { error: 'Veritabanına ulaşılamadı. Önce migration SQL dosyasını Supabase SQL Editor’de çalıştırdığınızdan emin olun. Detay: ' + settingsError.message },
-      { status: 500 },
+      { error: 'Veritabanına ulaşılamadı. Önce supabase/migrations klasöründeki SQL dosyalarını Supabase SQL Editor’de sırayla çalıştırdığınızdan emin olun.' },
+      { status: 500, headers: ONBELLEKSIZ },
     )
   }
   if (settings?.value === true) {
     return NextResponse.json(
       { error: 'Kurulum daha önce tamamlanmış. Yeni kullanıcıları Yönetim > Kullanıcılar sayfasından ekleyebilirsiniz.' },
-      { status: 409 },
+      { status: 409, headers: ONBELLEKSIZ },
     )
   }
+
+  // 2) Anahtar: deneme sınırlı, sabit süreli karşılaştırma
+  const parsed = Body.safeParse(await request.json().catch(() => null))
+  const deneme = await denemeBaslat(admin, 'kurulum', 'kurulum-anahtari', istemciIp(request.headers))
+  if (!deneme.izin) {
+    const y = retYaniti(deneme)
+    return NextResponse.json(y.govde, { status: y.durum, headers: y.basliklar })
+  }
+  if (!parsed.success || !gizliEsit(parsed.data.secret, expected)) {
+    return NextResponse.json({ error: 'Kurulum anahtarı hatalı.' }, { status: 403, headers: ONBELLEKSIZ })
+  }
+  await denemeBasarili(admin, deneme.denemeId)
 
   const results: Array<{ email: string; role: string; tempPassword: string }> = []
 
   for (const seed of SEED_USERS) {
-    const password = tempPassword()
+    const password = geciciSifre()
     const created = await admin.auth.admin.createUser({
       email: seed.email,
       password,
@@ -97,7 +109,7 @@ export async function POST(request: Request) {
       if (!existing) {
         return NextResponse.json(
           { error: `${seed.email} oluşturulamadı: ${created.error.message}` },
-          { status: 500 },
+          { status: 500, headers: ONBELLEKSIZ },
         )
       }
       userId = existing.id
@@ -105,9 +117,11 @@ export async function POST(request: Request) {
       if (upd.error) {
         return NextResponse.json(
           { error: `${seed.email} şifresi güncellenemedi: ${upd.error.message}` },
-          { status: 500 },
+          { status: 500, headers: ONBELLEKSIZ },
         )
       }
+      // O hesapla daha önce açılmış oturum varsa kapat
+      await oturumlariKapat(admin, userId, 'kurulum')
     }
 
     const { error: profileError } = await admin.from('profiles').upsert(
@@ -117,22 +131,45 @@ export async function POST(request: Request) {
         full_name: seed.fullName,
         role: seed.role,
         is_active: true,
+        must_change_password: true,
+        sessions_keep_id: null,
       },
       { onConflict: 'id' },
     )
     if (profileError) {
       return NextResponse.json(
         { error: `${seed.email} profili yazılamadı: ${profileError.message}` },
-        { status: 500 },
+        { status: 500, headers: ONBELLEKSIZ },
+      )
+    }
+    // Geçici şifrenin özeti: hesap yalnız bu şifreyle açılıp şifresi değiştirilebilir
+    if (!(await isaretle(admin, userId!, password))) {
+      return NextResponse.json(
+        { error: `${seed.email} için geçici şifre kaydı yazılamadı. Kurulumu yeniden çalıştırın.` },
+        { status: 500, headers: ONBELLEKSIZ },
       )
     }
 
     results.push({ email: seed.email, role: seed.role, tempPassword: password })
   }
 
-  await admin
-    .from('app_settings')
-    .upsert({ key: 'setup_completed', value: true, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+  // "Tamamlandı" işareti yazılamazsa kurulum BİTMİŞ SAYILMAZ: uç anahtarla yeniden
+  // çağrılabilir kalırdı. Şifreler de döndürülmez — yeniden çalıştırılınca yenileri üretilir.
+  let isaretHatasi: string | null = null
+  for (let tur = 0; tur < 2; tur++) {
+    const { error } = await admin
+      .from('app_settings')
+      .upsert({ key: 'setup_completed', value: true, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    isaretHatasi = error ? error.message : null
+    if (!error) break
+  }
+  if (isaretHatasi) {
+    console.error('[kurulum] tamamlandı işareti yazılamadı:', isaretHatasi)
+    return NextResponse.json(
+      { error: 'Kullanıcılar oluşturuldu ancak kurulum tamamlandı olarak işaretlenemedi. Biraz sonra kurulumu yeniden çalıştırın (şifreler yeniden üretilir).' },
+      { status: 500, headers: ONBELLEKSIZ },
+    )
+  }
 
   await admin.from('audit_log').insert({
     actor_email: 'kurulum',
@@ -142,5 +179,5 @@ export async function POST(request: Request) {
     new_value: { users: results.map((r) => r.email) },
   })
 
-  return NextResponse.json({ ok: true, users: results })
+  return NextResponse.json({ ok: true, users: results }, { headers: ONBELLEKSIZ })
 }

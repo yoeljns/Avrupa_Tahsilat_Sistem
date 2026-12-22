@@ -78,12 +78,104 @@ export function regexDerle(deger: string): RegExp | null {
   return REGEX_ONBELLEK.get(deger) ?? null
 }
 
+/**
+ * Düzenli ifade "felaket geri izleme"ye açık görünüyor mu? (Sezgisel denetim.)
+ * Reddedilenler:
+ *  - geri başvuru: \1, \k<ad>
+ *  - İÇİNDE değişken yineleme (+ * ? {n,m}) ya da seçenek (|) bulunan bir grubun
+ *    kendisinin yinelenmesi: (a+)+   (a|ab)*   (\d+,?){2,}
+ * Böyle bir kalıp, uygun olmayan tek bir Belge No değerinde sunucuyu saniyelerce
+ * (hatta süresiz) meşgul edebilir. Sıradan kalıplar etkilenmez:
+ * ^\d+$   AVI\d+|REVIZE   ^(IRS|AVI)\d{6}$   REV(IZE)?
+ */
+export function regexRiskli(deger: string): boolean {
+  interface Cerceve {
+    degisken: boolean
+    secenek: boolean
+  }
+  const yigin: Cerceve[] = [{ degisken: false, secenek: false }]
+  const n = deger.length
+  /** k konumundaki yineleyici: uzunluğu, değişken mi (belirsizlik üretir), tekrar mı (birden çok tur) */
+  const yineleyici = (k: number): { uzunluk: number; degisken: boolean; tekrar: boolean } | null => {
+    const c = deger[k]
+    let y: { uzunluk: number; degisken: boolean; tekrar: boolean } | null = null
+    if (c === '*' || c === '+') y = { uzunluk: 1, degisken: true, tekrar: true }
+    else if (c === '?') y = { uzunluk: 1, degisken: true, tekrar: false }
+    else if (c === '{') {
+      const m = /^\{(\d+)(,(\d*))?\}/.exec(deger.slice(k, k + 24))
+      if (m) {
+        const alt = Number(m[1])
+        const ust = m[2] === undefined ? alt : m[3] === '' ? Infinity : Number(m[3])
+        y = { uzunluk: m[0].length, degisken: ust > alt, tekrar: ust > 1 }
+      }
+    }
+    // tembel işareti (+? *? ?? {n,m}?) yineleyicinin parçasıdır
+    if (y && deger[k + y.uzunluk] === '?') y.uzunluk += 1
+    return y
+  }
+  let i = 0
+  while (i < n) {
+    const c = deger[i]
+    const ust = yigin[yigin.length - 1]
+    if (c === '\\') {
+      const s = deger[i + 1] ?? ''
+      if ((s >= '1' && s <= '9') || s === 'k') return true
+      i += 2
+    } else if (c === '[') {
+      i += 1
+      if (deger[i] === '^') i += 1
+      if (deger[i] === ']') i += 1
+      while (i < n && deger[i] !== ']') i += deger[i] === '\\' ? 2 : 1
+      i += 1
+    } else if (c === '(') {
+      yigin.push({ degisken: false, secenek: false })
+      i += 1
+      // grup öneki: (?:  (?=  (?!  (?<=  (?<!  (?<ad>
+      if (deger[i] === '?') {
+        const m = /^\?(?:[:=!]|<[=!]|<[^>]*>)/.exec(deger.slice(i, i + 64))
+        i += m ? m[0].length : 1
+      }
+      continue
+    } else if (c === ')') {
+      const kapanan = yigin.length > 1 ? yigin.pop()! : { degisken: false, secenek: false }
+      const dis = yigin[yigin.length - 1]
+      i += 1
+      const y = yineleyici(i)
+      if (y?.tekrar && (kapanan.degisken || kapanan.secenek)) return true
+      if (kapanan.degisken || y?.degisken) dis.degisken = true
+      if (kapanan.secenek) dis.secenek = true
+      if (y) i += y.uzunluk
+      continue
+    } else if (c === '|') {
+      ust.secenek = true
+      i += 1
+    } else {
+      i += 1
+    }
+    // sıradan bir öğeden (harf, kaçış, sınıf) sonra gelen yineleyici
+    const y = yineleyici(i)
+    if (y && c !== '|') {
+      if (y.degisken) ust.degisken = true
+      i += y.uzunluk
+    }
+  }
+  return false
+}
+
+/**
+ * Düzenli ifadenin denendiği metnin en uzun hali. Gerçek Belge No / Türü değerleri
+ * bunun çok altındadır; sınır, bir hücreye yazılmış on binlerce karakterlik metnin
+ * geri izlemeli bir kalıbı dakikalarca çalıştırmasını önler (süre, metnin uzunluğuyla
+ * üssel / çok terimli büyür).
+ */
+export const REGEX_METIN_UST = 256
+
 /** Kural, katlanmış Belge No / Türü metnine uyar mı? */
 export function kuralEslesir(k: Kural, belgeNorm: string, turuNorm: string): boolean {
   const metin = k.alan === 'TURU' ? turuNorm : belgeNorm
   if (k.islec === 'REGEX') {
     const r = regexDerle(k.deger)
-    return r ? r.test(metin) : false
+    return r ? r.test(metin.length > REGEX_METIN_UST ? metin.slice(0, REGEX_METIN_UST) : metin) : false
   }
   const d = normText(k.deger)
   if (!d) return false
@@ -171,6 +263,9 @@ export function kuralDogrula(k: Kural, kategoriler: readonly KuralKategorisi[]):
   if (deger.length > 200) return 'Değer en fazla 200 karakter olabilir.'
   if (k.islec === 'REGEX') {
     if (!regexDerle(deger)) return 'Düzenli ifade geçersiz.'
+    if (regexRiskli(deger)) {
+      return 'Düzenli ifade fazla karmaşık: iç içe yineleme, yinelenen seçenek (|) ya da geri başvuru (\\1) içeremez.'
+    }
   } else if (!normText(deger)) {
     return 'Değer boş olamaz.'
   }

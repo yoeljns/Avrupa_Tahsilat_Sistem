@@ -40,6 +40,7 @@ export const ISLEM_ETIKETLERI: Record<string, { ad: string; ton: BadgeTone }> = 
   AKTIFLESTIRME: { ad: 'Aktifleştirildi', ton: 'green' },
   PASIFLESTIRME: { ad: 'Pasifleştirildi', ton: 'red' },
   SIFRE_SIFIRLAMA: { ad: 'Şifre sıfırlandı', ton: 'gray' },
+  SIFRE_DEGISIKLIGI: { ad: 'Şifresini değiştirdi', ton: 'gray' },
   KATEGORI_OLUSTURMA: { ad: 'Kategori oluşturuldu', ton: 'green' },
   KATEGORI_GUNCELLEME: { ad: 'Kategori güncellendi', ton: 'blue' },
   KATEGORI_PASIFLESTIRME: { ad: 'Kategori pasifleşti', ton: 'red' },

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { apiSession } from '@/lib/auth'
 import { chunkedWrite } from '@/lib/db'
+import { DOSYA_BUTCE_MS, SureAsimi, YAVAS_DOSYA_MESAJI, sureliCalistir } from '@/lib/guvenlik/kuralSuresi'
 import { createAdminSupabase } from '@/lib/supabase/admin'
 import { diffIrsaliye } from '@/lib/import/diff'
 import { parseIrsaliyeXls } from '@/lib/import/irsaliyeParser'
@@ -30,8 +31,13 @@ export async function POST(request: Request) {
 
   let parsed
   try {
-    parsed = parseIrsaliyeXls(await file.arrayBuffer(), kurallar, gecerliKodlar(kategoriler))
+    // Süre sınırı: kayıtlı bir düzenli ifade bu dosyadaki bir değerde çok yavaş
+    // çalışırsa iş kesilir (sunucu örneği kilitlenmez — bkz. guvenlik/kuralSuresi.ts)
+    const icerik = await file.arrayBuffer()
+    const kodlar = gecerliKodlar(kategoriler)
+    parsed = sureliCalistir(() => parseIrsaliyeXls(icerik, kurallar, kodlar), DOSYA_BUTCE_MS)
   } catch (e) {
+    if (e instanceof SureAsimi) return NextResponse.json({ error: YAVAS_DOSYA_MESAJI }, { status: 400 })
     return NextResponse.json(
       { error: 'Dosya okunamadı. Geçerli bir Excel (.xls/.xlsx) olduğundan emin olun. Detay: ' + (e instanceof Error ? e.message : String(e)) },
       { status: 400 },
@@ -45,7 +51,7 @@ export async function POST(request: Request) {
 
   const { data: batch, error: batchError } = await admin
     .from('import_batches')
-    .insert({ kind: 'irsaliye', filename: file.name, uploaded_by: session.email, status: 'preview' })
+    .insert({ kind: 'irsaliye', filename: file.name.slice(0, 200), uploaded_by: session.email, status: 'preview' })
     .select('id')
     .single()
   if (batchError || !batch) {

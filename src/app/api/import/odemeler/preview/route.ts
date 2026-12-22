@@ -62,7 +62,7 @@ export async function POST(request: Request) {
 
   const { data: batch, error: batchError } = await admin
     .from('import_batches')
-    .insert({ kind: 'odemeler', filename: file.name, uploaded_by: session.email, status: 'preview' })
+    .insert({ kind: 'odemeler', filename: file.name.slice(0, 200), uploaded_by: session.email, status: 'preview' })
     .select('id')
     .single()
   if (batchError || !batch) {

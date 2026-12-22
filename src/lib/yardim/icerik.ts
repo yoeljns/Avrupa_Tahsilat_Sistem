@@ -11,7 +11,7 @@ import type { Prosedur } from './bloklar'
 export const PROSEDUR: Prosedur = {
   baslik: 'İş Akış Prosedürü',
   altBaslik: 'Avrupa Tahsilat Sistemi — kim ne yapar, yazılım nasıl hesaplar',
-  guncelleme: '2026-11-11',
+  guncelleme: '2026-12-22',
   bolumler: [
     // -----------------------------------------------------------------------
     {
@@ -90,6 +90,19 @@ export const PROSEDUR: Prosedur = {
           satirlar: [
             'Veri Sıfırlama yalnız sistem sahibinin hesabına açıktır.',
             'Hiçbir yönetici kendi hesabını pasifleştiremez ya da kendi rolünü düşüremez.',
+          ],
+        },
+        { tur: 'altbaslik', metin: 'Hesap, şifre ve oturum' },
+        {
+          tur: 'liste',
+          ogeler: [
+            'Yöneticinin verdiği **geçici şifre** yalnız ilk giriş içindir: sistem önce kendi şifrenizi belirletir, sonra açılır.',
+            'Şifre en az 10 karakter olmalı, harf ve rakam içermelidir; e-posta adınızı, şirket adını ya da kolay tahmin edilen sözcükleri içeremez.',
+            'Şifrenizi sağ üstteki menüden **Hesabım** sayfasında değiştirirsiniz. Mevcut şifreniz sorulur; değişince başka cihazlardaki oturumlarınız kapanır. Değişimi izleyen yaklaşık 10 saniye içinde başka bir cihazdan yapılan giriş, olağandan uzun sürebilir.',
+            '**Çıkış**, hesabınızın bütün cihazlardaki oturumlarını o anda kapatır. Bunun doğrulanamadığı seyrek durumda giriş sayfasında bir uyarı görürsünüz.',
+            'Bir hesaba aynı yerden art arda **5 hatalı şifre** girilirse o hesaba oradan giriş 15 dakika kapanır; süre dolunca kendiliğinden açılır.',
+            'Şifresini unutan kullanıcıya Yönetici, **Yönetim → Kullanıcılar** sayfasında "Şifre sıfırla" ile yeni bir geçici şifre verir. Sıfırlama ve pasifleştirme, kullanıcının açık oturumlarını da o anda kapatır. Sıfırlanan hesap yalnız **son verilen geçici şifreyle** açılır.',
+            'Hesabınızın başkasının eline geçtiğinden kuşkulanırsanız hemen Yöneticiye haber verin: "Şifre sıfırla" ya da "Pasifleştir", hesabı o anda bütün cihazlarda kapatır.',
           ],
         },
       ],
@@ -507,6 +520,41 @@ export const PROSEDUR: Prosedur = {
               'Excel ya da PDF inmiyor',
               'Oturum süresi dolmuş ya da sunucuda geçici bir sorun olabilir.',
               'Sayfayı yenileyip yeniden giriş yapın. Sürerse yöneticiye haber verin.',
+            ],
+            [
+              'Giriş "Çok fazla hatalı deneme yapıldı" diyor',
+              'Hesaba art arda hatalı şifre girilmiş.',
+              'İletide yazan süre kadar bekleyin. Şifreyi unuttuysanız Yöneticiden "Şifre sıfırla" isteyin; bekleme de kalkar.',
+            ],
+            [
+              'Giriş sayfasında "Oturumunuz sona erdi ya da hesabınız etkin değil" yazıyor',
+              'Başka bir cihazda çıkış yapılmış, şifre değişmiş ya da sıfırlanmış, ya da hesap pasifleştirilmiş.',
+              'Yeniden giriş yapın. Giremiyorsanız Yöneticiye başvurun.',
+            ],
+            [
+              'Girişten sonra "Yeni şifrenizi belirleyin" sayfası açılıyor',
+              'Geçici şifreyle giriyorsunuz.',
+              'Kendi şifrenizi belirleyin; ardından sistem açılır.',
+            ],
+            [
+              'Giriş olağandan uzun sürüyor ("Giriş doğrulanıyor" yazısı)',
+              'Hesabın şifresi az önce değiştirilmiş; sistem, eski şifreyle açılmış olabilecek oturumları ayıklamak için kısa bir süre bekliyor.',
+              'Bekleyin; giriş 10–15 saniye içinde kendiliğinden tamamlanır.',
+            ],
+            [
+              'Giriş sayfasında "diğer cihazlardaki oturumlarınızın hemen kapandığı doğrulanamadı" yazıyor',
+              'Çıkış sırasında sunucuya tam ulaşılamadı; bu cihazdaki oturum kapandı, diğerleri bir saate kadar açık kalabilir.',
+              'Yeniden giriş yapıp bir kez daha Çıkış deyin. Hesaptan kuşkulanıyorsanız Yöneticiden "Şifre sıfırla" isteyin.',
+            ],
+            [
+              'Sıfırlanan hesap, verilen geçici şifreyle açılmıyor',
+              'Sıfırlamadan sonra şifre yeniden sıfırlanmış ya da arada değiştirilmeye çalışılmış olabilir; sistem yalnız son verilen geçici şifreyi kabul eder.',
+              'Yönetici "Şifre sıfırla" ile yeni bir geçici şifre verir.',
+            ],
+            [
+              'Tanıma kuralı kaydedilirken "Düzenli ifade bazı metinlerde çok yavaş çalışıyor" iletisi',
+              'İfadede art arda ya da iç içe sınırsız yinelemeler var (örneğin yıldızlı bir grubun yeniden yıldızlanması ya da art arda birçok ".*"); böyle ifadeler sunucuyu kilitleyebildiği için kabul edilmez.',
+              'Daha basit bir ifade yazın: sabit önek / sonek, belirli uzunluk (örneğin 4–8 rakam) ya da "içerir" / "başlar" koşulu çoğu zaman yeterlidir.',
             ],
           ],
         },

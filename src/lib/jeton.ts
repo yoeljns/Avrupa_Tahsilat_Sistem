@@ -50,3 +50,24 @@ export function jetonTazeMi(cerezler: Cerez[], simdiMs: number, payMs = 120_000)
   const bitis = jetonBitisi(cerezler)
   return bitis !== null && bitis - simdiMs > payMs
 }
+
+/** Bir erişim jetonunun (JWT) gövdesindeki iddialar; çözülemezse null. İMZA DOĞRULANMAZ. */
+export function jetonIddialari(jwt: string | null | undefined): Record<string, unknown> | null {
+  try {
+    const govde = (jwt ?? '').split('.')[1]
+    if (!govde) return null
+    const iddia: unknown = JSON.parse(Buffer.from(govde, 'base64').toString('utf8'))
+    return iddia !== null && typeof iddia === 'object' && !Array.isArray(iddia) ? (iddia as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Jetonun ait olduğu oturumun kimliği (session_id, uuid); yoksa null. İMZA DOĞRULANMAZ. */
+export function jetonOturumu(jwt: string | null | undefined): string | null {
+  const kimlik = jetonIddialari(jwt)?.session_id
+  return typeof kimlik === 'string' && UUID.test(kimlik) ? kimlik.toLowerCase() : null
+}

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { apiSession } from '@/lib/auth'
 import { writeAudit } from '@/lib/db'
 import { kuralDogrula } from '@/lib/engine/kurallar'
+import { SINIFLANDIRMA_BUTCE_MS, SureAsimi, YAVAS_KURAL_MESAJI, YAVAS_PLAN_MESAJI, sureliCalistir, yavasKuralBul } from '@/lib/guvenlik/kuralSuresi'
 import { kategorileriYukle, kurallariYukle } from '@/lib/kategoriler'
 import { KuralListesi, kuralaCevir } from '@/lib/kuralSemasi'
 import { runRecompute } from '@/lib/recompute'
@@ -32,7 +33,18 @@ export async function POST(request: Request) {
     if (hata) return NextResponse.json({ error: `${i + 1}. kural: ${hata}` }, { status: 400 })
   }
 
-  const plan = siniflandirmaPlani(await siniflandirmaIrsaliyeleriniYukle(admin), kurallar, kategoriler)
+  // Düzenli ifadeler ve sınıflandırma süre sınırıyla çalışır (bkz. guvenlik/kuralSuresi.ts)
+  const yavas = yavasKuralBul(kurallar)
+  if (yavas !== null) return NextResponse.json({ error: `${yavas}. kural: ${YAVAS_KURAL_MESAJI}` }, { status: 400 })
+
+  const irsaliyeler = await siniflandirmaIrsaliyeleriniYukle(admin)
+  let plan
+  try {
+    plan = sureliCalistir(() => siniflandirmaPlani(irsaliyeler, kurallar, kategoriler), SINIFLANDIRMA_BUTCE_MS)
+  } catch (e) {
+    if (e instanceof SureAsimi) return NextResponse.json({ error: YAVAS_PLAN_MESAJI }, { status: 400 })
+    throw e
+  }
   if (plan.imza !== parsed.data.imza) {
     return NextResponse.json({ error: 'Önizlemeden sonra veri ya da kurallar değişti. Lütfen yeniden önizleyin.' }, { status: 409 })
   }

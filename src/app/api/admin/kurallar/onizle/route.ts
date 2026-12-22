@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { apiSession } from '@/lib/auth'
 import { kuralDogrula } from '@/lib/engine/kurallar'
+import { SINIFLANDIRMA_BUTCE_MS, SureAsimi, YAVAS_KURAL_MESAJI, YAVAS_PLAN_MESAJI, sureliCalistir, yavasKuralBul } from '@/lib/guvenlik/kuralSuresi'
 import { kategorileriYukle } from '@/lib/kategoriler'
 import { KuralListesi, kuralaCevir } from '@/lib/kuralSemasi'
 import { siniflandirmaIrsaliyeleriniYukle, siniflandirmaPlani } from '@/lib/siniflandirma'
@@ -28,8 +29,19 @@ export async function POST(request: Request) {
     if (hata) return NextResponse.json({ error: `${i + 1}. kural: ${hata}`, kuralNo: i + 1 }, { status: 400 })
   }
 
+  // Düzenli ifadeler süre sınırı altında denenir; sınıflandırma da süre sınırıyla çalışır
+  // (kalıp ne olursa olsun sunucu örneği kilitlenemez — bkz. guvenlik/kuralSuresi.ts)
+  const yavas = yavasKuralBul(kurallar)
+  if (yavas !== null) return NextResponse.json({ error: `${yavas}. kural: ${YAVAS_KURAL_MESAJI}`, kuralNo: yavas }, { status: 400 })
+
   const irsaliyeler = await siniflandirmaIrsaliyeleriniYukle(admin)
-  const plan = siniflandirmaPlani(irsaliyeler, kurallar, kategoriler)
+  let plan
+  try {
+    plan = sureliCalistir(() => siniflandirmaPlani(irsaliyeler, kurallar, kategoriler), SINIFLANDIRMA_BUTCE_MS)
+  } catch (e) {
+    if (e instanceof SureAsimi) return NextResponse.json({ error: YAVAS_PLAN_MESAJI }, { status: 400 })
+    throw e
+  }
   const ornekler = plan.degisiklikler
     .filter((d) => d.etkinEski !== d.etkinYeni)
     .sort((a, b) => b.tutar - a.tutar)

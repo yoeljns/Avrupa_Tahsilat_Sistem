@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import MigrationNeeded, { isMissingRelationError } from '@/components/MigrationNeeded'
 import OzetSeridi, { type OzetOgesi } from '@/components/takvim/OzetSeridi'
-import { getSessionProfile, isStaffRole } from '@/lib/auth'
+import { isStaffRole, requireUser } from '@/lib/auth'
 import { bakiyeModeliKur } from '@/lib/bakiye/model'
 import { eur, todayISO, trDate, trDateTime } from '@/lib/format'
 import { kategoriEtiketi } from '@/lib/kategoriMeta'
@@ -14,7 +14,7 @@ import BakiyeTablosu from './BakiyeTablosu'
 // firmaları); süzme, sıralama ve ay açma tarayıcıda yapılır. Excel çıktısı aynı
 // modelden üretilir (/api/export/vadeli-bakiyeler).
 export default async function BakiyeSayfasi() {
-  const session = (await getSessionProfile())!
+  const session = await requireUser()
   const staff = isStaffRole(session.role)
   const supabase = await createServerSupabase()
   const bugun = todayISO()

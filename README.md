@@ -72,6 +72,9 @@ Boya/hırdavat toptan satışı için **alacak ve tahsilat takip sistemi**. Sat�
   düzenlemeler **asla ezilmez**.
 - **Roller:** `yonetici` (her şey + kullanıcı yönetimi) · `tahsilat_yoneticisi` (düzenleme, içe
   aktarma, Excel raporları) · `pazarlamaci` (yalnız kendi firmalarının borçlarını görür).
+- **Hesap güvenliği:** Yöneticinin verdiği **geçici şifre ilk girişte değiştirilmek zorundadır**.
+  Şifre sıfırlanan ya da pasifleştirilen kullanıcının açık oturumları **o anda** kapanır. Art arda
+  hatalı girişler 15 dakikalığına durdurulur. Ayrıntı: aşağıda **Güvenlik** bölümü.
 - **Takip dışı firmalar:** Tanımlı kodların (42 adet kurulumla gelir) verileri hesaplara katılmaz;
   liste panelden yönetilir. Eşleşme Türkçe karakter duyarsızdır (`54 C03` ↔ `54 Ç03`).
 - **Satış kategorileri ve tanıma kuralları (Yönetim paneli):** Peşin / Konsinye / Konsinye Peşin
@@ -103,11 +106,13 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
 3. Bağlantı bitince Vercel, gerekli ortam değişkenlerini projeye **otomatik ekler**
    (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`).
 
-### 3) SETUP_SECRET ekleyin
+### 3) SETUP_SECRET ve CRON_SECRET ekleyin
 1. Vercel → proje → **Settings → Environment Variables**.
 2. İsim: `SETUP_SECRET`, değer: uzun rastgele bir şifre yazın (örn. bir şifre üreticisinden).
    Bu anahtar yalnız ilk kurulum sihirbazını korur.
-3. **Save** deyin, sonra **Deployments** sekmesinden son deploy'un menüsünden **Redeploy** yapın
+3. İsim: `CRON_SECRET`, değer: başka bir uzun rastgele değer (en az 16 karakter). Gece otomatik
+   hesabını yalnız Vercel'in zamanlayıcısının başlatabilmesini sağlar (aşağıdaki nota bakın).
+4. **Save** deyin, sonra **Deployments** sekmesinden son deploy'un menüsünden **Redeploy** yapın
    (env değişkenlerinin uygulanması için şart).
 
 ### 4) Veritabanı şemasını kurun
@@ -115,20 +120,25 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
 2. Bu depodaki migration dosyalarını SIRAYLA çalıştırın: **`supabase/migrations/0001_init.sql`** →
    **`0002_havuz_tahsis.sql`** → **`0003_kdv_eslestirme.sql`** → **`0004_hiz.sql`** →
    **`0005_hiz_rls.sql`** → **`0006_takvim.sql`** → **`0007_kategoriler.sql`** →
-   **`0008_duzeltmeler.sql`** → **`0009_bakiye_tablosu.sql`** → **`0010_rapor.sql`** (her birinin
-   içeriğini yapıştırıp **Run**).
+   **`0008_duzeltmeler.sql`** → **`0009_bakiye_tablosu.sql`** → **`0010_rapor.sql`** →
+   **`0011_guvenlik.sql`** (her birinin içeriğini yapıştırıp **Run**).
 3. Hepsinde "Success" görmelisiniz. (Dosyalar güvenlidir; yanlışlıkla ikinci kez çalıştırmak sorun çıkarmaz.)
 
 > **Sistemi daha önce kurduysanız (güncelleme):** yalnız henüz çalıştırmadığınız migration
 > dosyalarını sırayla çalıştırın, ardından uygulamada **Pano → Yeniden Hesapla**'ya basın.
-> Dosyaları yeniden yüklemeniz gerekmez.
+> Dosyaları yeniden yüklemeniz gerekmez. **Sıra önemlidir: önce migration, sonra yeni uygulama
+> sürümü.** Eski sürüm yeni şemayla çalışmaya devam eder; yeni sürüm ise eksik migration'la
+> çalışmaz (ör. `0011` uygulanmadan giriş "hizmete ulaşılamıyor" der — bilerek: deneme sayacı
+> çalışmıyorken giriş açık bırakılmaz).
 
 > **Gece otomatik hesap (0008):** `vercel.json`'daki `crons` kaydı her gece 00:00 UTC'de
 > (≈ 03:00 Türkiye) `/api/cron/gece-hesabi` ucunu çağırır; uç o gün henüz tam hesap
 > yapılmadıysa bütün sistemi yeniden hesaplar (günde en fazla bir kez). Vercel Cron yalnız
-> üretim dağıtımında çalışır. **İsteğe bağlı:** Vercel → Settings → Environment Variables'a
-> `CRON_SECRET` (uzun rastgele bir değer) eklerseniz ucu yalnız Vercel'in zamanlayıcısı
-> çağırabilir; eklemezseniz de günlük koruma sayesinde en fazla bir hesap yapılır.
+> üretim dağıtımında çalışır. **`CRON_SECRET` tanımlıysa** (önerilir, 3. adım) ucu yalnız
+> Vercel'in zamanlayıcısı çağırabilir. **Tanımlı değilse** uç yalnız gece penceresinde
+> (00:00–01:15 UTC) ve günde en fazla bir kez çalışır, rakam döndürmez; pencere dışındaki
+> her çağrı reddedilir. Hesap o gece başarısız olursa anahtarsız kipte ertesi geceye kalır
+> (Pano → **Yeniden Hesapla** ile elle yapılabilir).
 
 > **Sürüm geri alma notu (0007):** Migration'lar geri uyumludur — eski uygulama sürümü yeni
 > şemayla çalışmaya devam eder. **Ancak** panelden yeni bir satış kategorisi oluşturup
@@ -148,8 +158,11 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
    hepsini kopyalayıp güvenle saklayın:
    - `yy@avrupagroup.com` → **Yönetici**
    - `vedat@ / ercan@ / enis@ / mehmethan@ / levent@avrupagroup.com` → **Pazarlamacı**
-4. Herkes ilk girişten sonra sağ üstteki **Hesap** sayfasından şifresini değiştirmelidir.
-5. **Tahsilat Yöneticisi** atamak için: `yy@` ile girin → **Yönetim → Kullanıcılar** → ilgili
+4. Herkes **ilk girişinde kendi şifresini belirlemek zorundadır** (sistem başka sayfa açmaz).
+   Şifre daha sonra sağ üstteki **Hesabım** sayfasından değiştirilebilir.
+5. Kurulum bittikten sonra Supabase tarafındaki iki ayarı yapın: aşağıda **Güvenlik → Supabase
+   ayarları**.
+6. **Tahsilat Yöneticisi** atamak için: `yy@` ile girin → **Yönetim → Kullanıcılar** → ilgili
    kullanıcının rolünü değiştirin (veya yeni kullanıcı oluşturun).
 
 ### 6) Verileri yükleyin (sıra önemli)
@@ -168,6 +181,90 @@ yeniden hesaplanır.
 
 ---
 
+## Güvenlik
+
+**Hesaplar ve oturumlar**
+- **Geçici şifre:** Yeni kullanıcıya ya da "Şifre sıfırla" ile verilen şifre (`Tahsilat-XXXX-XXXX`)
+  yalnız ilk giriş içindir; kullanıcı kendi şifresini belirlemeden hiçbir sayfa ve veri açılmaz.
+- **Şifre kuralı:** en az 10 karakter, en az bir harf ve bir rakam; e-posta adını, şirket adını ya
+  da "şifre / parola" gibi tahmin edilebilir sözcükleri içeremez. Şifre değiştirirken **mevcut
+  şifre** sorulur; değişince kullanıcının **başka cihazlardaki** oturumları kapanır ve o cihazların
+  "tanınan cihaz" kaydı silinir.
+- **Şifre değişimiyle yarışan girişler:** değişimi izleyen 10 saniye içinde **açılan** oturumlar da
+  (değişimi yapan oturum dışında) geçersizdir — eski şifreyi bilen biri tam değişim anında giriş
+  yapsa bile veri göremez. Bu sürede yapılan giriş bekletilir ve şifre **yeniden** doğrulanır;
+  kullanıcı girişin 10–15 saniye sürdüğünü görebilir.
+- **Şifre sıfırlama / pasifleştirme:** kullanıcının bütün oturumları o anda kapanır (açık sekmesi
+  bir sonraki tıklamada giriş sayfasına düşer). Pasif hesap doğru şifreyle de giremez. "Şifre
+  sıfırla" ayrıca hesabın deneme sayacını ve tanınan cihaz / adres kayıtlarını sıfırlar.
+  Sıfırlanan hesap **yalnız son verilen geçici şifreyle** açılır: o şifrenin özeti sunucuda
+  tutulur; şifre arada başka bir yoldan değiştirilmiş olsa da geçici şifreyi bilmeyen veri göremez.
+- **Çıkış:** kullanıcının **bütün cihazlardaki** oturumlarını o anda kapatır (yalnız o tarayıcıyı
+  değil). Ortak bilgisayarda çıkış yapmak, başka yerde açık kalmış oturumu da kapatır. Kapanma
+  doğrulanamazsa (sunucuya ulaşılamadı) giriş sayfası bunu açıkça söyler.
+- **Giriş deneme sınırı (15 dakikalık pencere):** aynı hesap + aynı adresten 5, aynı adresten 30,
+  aynı hesaba (her adresten) 20 hatalı deneme. Sınır dolunca doğru şifre de kabul edilmez; süre
+  dolunca kendiliğinden açılır. Yanıt, hesabın var olup olmadığını ya da pasif olduğunu belli etmez.
+  Etkin hesabı olmayan e-posta için kimlik sunucusuna hiç gidilmez (yanıt ve süre aynıdır); kimlik
+  sunucusu kendi istek sınırına takıldığında yapılan denemeler de sayılır.
+- **Tanınan cihaz / adres:** biri dışarıdan art arda yanlış şifre deneyerek hesabın sahibini
+  kilitleyemesin diye, hesabın daha önce **başarıyla girdiği** tarayıcı (girişte verilen, betiklerin
+  okuyamadığı bir çerezle tanınır) ve adres, hesap geneli (20) ve adres geneli (30) sınırdan
+  etkilenmez; yalnız kendi 5 denemelik sınırına tabidir. Yalnız son 10 başarılı girişin cihazı /
+  adresi tanınır; çerez her girişte yenilenir, eski değeri geçersizdir. Kalan durum: hesabına saldırı
+  sürerken **hiç girmediği** bir cihaz ve adresten giren kullanıcı pencere boyunca giremeyebilir.
+- **Deneme sayacı çalışmıyorsa giriş kapalı kalır** ("hizmete ulaşılamıyor"); sınırsız denemeye
+  açılmaz.
+- **Oturum çerezi** tarayıcıdaki betiklerden okunamaz (`HttpOnly`), yalnız HTTPS ile gönderilir.
+
+**Uygulama**
+- Durum değiştiren bütün istekler (yolu ne olursa olsun, GET / HEAD dışındaki her istek) yalnız
+  uygulamanın kendi adresinden kabul edilir; başka bir siteden gönderilen istek 403 alır. Sayfalar
+  başka sitelerde çerçeve içine alınamaz.
+- **Tanıma kurallarındaki düzenli ifadeler** süre denetiminden geçer: bazı metinlerde aşırı yavaş
+  çalışan ifade (iç içe / art arda sınırsız yineleme) kaydedilemez; ifadeler metnin ilk 256
+  karakterinde sınanır; sınıflandırma ve dosya çözümleme sabit süre bütçesiyle çalışır. Böylece
+  hatalı ya da kötü niyetli bir kural sunucuyu kilitleyemez.
+- Her sayfa, yalnız uygulamanın kendi betiklerine izin veren bir içerik güvenlik politikasıyla
+  (CSP, istek başına tek kullanımlık anahtar) sunulur; sayfaya sızan yabancı betik çalışmaz ve
+  dış adrese veri gönderemez.
+- `/api/tani` yalnız Yöneticiye açıktır. `/api/saglik` herkese açıktır ama veri döndürmez.
+- Kurulum sihirbazı kurulum bittikten sonra kapanır; kurulum anahtarı denemeleri sınırlıdır.
+
+**Veritabanı**
+- Giriş yapmamış (anonim) erişimin hiçbir tabloda yetkisi yoktur. Giriş yapmış kullanıcı yalnız
+  **okur** ve yalnız **aktif profili** varsa; pazarlamacı yalnız kendi firmalarının satırlarını görür.
+- Bu kurallar uygulamadan bağımsız olarak **veritabanında** da geçerlidir: oturumu kapatılmış,
+  pasifleştirilmiş, profili olmayan, geçici şifresini henüz değiştirmemiş ya da şifre değişiminin
+  hemen ardından açılmış bir oturumun jetonu, uygulama atlanıp veritabanı kapısına doğrudan gidilse
+  de hiçbir satır okuyamaz.
+- Bütün yazmalar, rolü denetleyen sunucu uçlarından geçer. Yalnız sunucunun kullandığı işlevler
+  (deneme sayacı, giriş doğrulaması, oturum kapatma, sıfırlama işareti, gece hesabı kilidi)
+  çağıranın servis rolü olduğunu kendi içinde de denetler.
+
+**Supabase ayarları (panelden, bir kez)**
+1. **Authentication → Sign In / Providers →** "Allow new users to sign up" → **kapalı**. Kullanıcıları
+   yalnız Yönetici oluşturur; dışarıdan hesap açılması gerekmez. (Açık kalsa da böyle bir hesap
+   hiçbir veri göremez; kapatmak gereksiz kayıtları da engeller.)
+2. **Authentication →** şifre güvenliği: "Require current password when changing password" →
+   **açık**. Ele geçirilmiş açık bir oturumla, mevcut şifre bilinmeden kimlik sunucusu üzerinden
+   şifre değiştirilmesini engeller (uygulama mevcut şifreyi zaten sorar; bu ayar aynı kuralı kimlik
+   sunucusunda da zorunlu kılar). **Yalnız `0011` ve bu uygulama sürümü yayındayken açın:** önceki
+   sürümler mevcut şifreyi kimlik sunucusuna göndermez, ayar açıkken şifre değiştiremez.
+3. **Authentication →** şifre güvenliği: "Leaked password protection" → **açık** (planınız
+   destekliyorsa). Bilinen sızıntılarda geçen şifreleri reddeder.
+
+**Bilinen sınırlar**
+- İki adımlı doğrulama (MFA) yoktur; hesap güvenliği şifreye ve deneme sınırına dayanır.
+- Kimlik sunucusuna uygulama atlanarak yapılan doğrudan denemeleri Supabase'in kendi istek sınırı
+  karşılar (herkese açık anahtar tarayıcıya gönderilmez, ama gizli de sayılmaz).
+- Kullanıcı **mevcut şifresini bilen** ve o anda açık oturumu olan birine karşı şifresini
+  değiştirerek kurtulamayabilir (saldırgan aynı anda şifreyi geri değiştirebilir). Kuşku varsa
+  Yönetici **Şifre sıfırla** ya da **Pasifleştir** kullanmalıdır: ikisi de hesabı o anda kapatır ve
+  hesap yalnız yeni geçici şifreyle açılır.
+
+---
+
 ## Sorun giderme
 
 | Belirti | Çözüm |
@@ -179,6 +276,15 @@ yeniden hesaplanır.
 | Pazarlamacı hiç firma göremiyor | Firmaların sorumlu e-postası ile kullanıcının giriş e-postası birebir aynı olmalı. **Yönetim → Bayiler ve Sorumlular**'da firmaları işaretleyip **Sorumlu ata** deyin (ya da bayi listesini güncelleyip yeniden yükleyin). |
 | Excel'de / tablolarda SORUMLU sütunu boş | Firmalara henüz sorumlu atanmamış. **Yönetim → Bayiler ve Sorumlular** → "Sorumlusu olmayanlar" süzgeci → işaretleyip atayın. |
 | "Excel'e aktar" ya da "PDF indir" hata veriyor | `https://<adresiniz>/api/saglik?belge=1` açın: `belge.excel.ok` ve `belge.pdf.ok` **true** olmalı (sunucu örnek birer dosya üretip boyutlarını döndürür). "Veritabanı güncellemesi (0009 / 0010) uygulanmamış" iletisi geliyorsa 4. adımdaki ilgili dosyayı çalıştırın. |
+| Giriş "Çok fazla hatalı deneme yapıldı" diyor | Deneme sınırı doldu (bkz. **Güvenlik**). 15 dakika sonra kendiliğinden açılır; beklemeden açmak için Yönetici **Şifre sıfırla** ile yeni geçici şifre verir (sayaç da sıfırlanır). |
+| Giriş "Giriş hizmetine şu anda ulaşılamıyor" diyor | Veritabanına ya da kimlik hizmetine ulaşılamadı. Uygulama yeni güncellendiyse 4. adımdaki son migration'ın (`0011_guvenlik.sql`) çalıştırıldığını kontrol edin; `/api/saglik` `durum: ok` vermeli. |
+| Giriş sayfasında "Oturumunuz sona erdi ya da hesabınız etkin değil" yazıyor | Şifreniz değişti / sıfırlandı, hesabınız pasifleştirildi ya da oturum süresi doldu. Yeniden giriş yapın; giremiyorsanız Yöneticiye başvurun. |
+| Giriş 10–15 saniye sürüyor ("Giriş doğrulanıyor" yazısı) | Hesabın şifresi az önce değiştirilmiş: sistem, eski şifreyle açılmış olabilecek oturumları ayıklamak için bekliyor (bkz. **Güvenlik**). Giriş kendiliğinden tamamlanır. |
+| Giriş sayfasında "diğer cihazlardaki oturumlarınızın hemen kapandığı doğrulanamadı" yazıyor | Çıkış sırasında veritabanına ulaşılamadı: o cihazdaki oturum kapandı, diğerleri en çok bir saat açık kalabilir. Yeniden giriş yapıp bir kez daha çıkış yapın; kuşku varsa Yönetici **Şifre sıfırla** kullansın. |
+| Sıfırlanan hesap, verilen geçici şifreyle açılmıyor | Hesap yalnız **son** verilen geçici şifreyi kabul eder (arada yeniden sıfırlanmış ya da şifre değiştirilmeye çalışılmış olabilir). Yönetici yeniden **Şifre sıfırla** der. |
+| Kural kaydı / önizleme "Düzenli ifade bazı metinlerde çok yavaş çalışıyor" diyor | İfadede iç içe ya da art arda sınırsız yineleme var. Sadeleştirin (sabit önek / sonek, belirli uzunluk) ya da "içerir" / "başlar" koşulu kullanın. |
+| İrsaliye önizleme "Dosya makul sürede işlenemedi" diyor | Dosya çok büyük ya da bir tanıma kuralındaki düzenli ifade bu dosyada çok yavaş. **Yönetim → Tanıma Kuralları**'ndaki düzenli ifadeleri sadeleştirin, dosyayı yeniden deneyin. |
+| Her girişte "Yeni şifrenizi belirleyin" sayfası açılıyor | Geçici şifreyle giriyorsunuz. Kendi şifrenizi belirleyin; ardından uygulama açılır. |
 | İçe aktarma "yetkiniz yok" diyor | İçe aktarmayı yalnız Yönetici ve Tahsilat Yöneticisi yapabilir. |
 | Rakamlar beklediğinizden farklı | **İnceleme** sayfasını kontrol edin: sınıflandırma bekleyenler, iadeler ve 31/12 kayıtları hesaplara katılmaz. Panodaki **Yeniden Hesapla** ile mutabakatı hemen tazeleyebilirsiniz (her gece kendiliğinden de yapılır). EUR tutarı boş ödemeler hiçbir borca yazılmaz: **İnceleme → Ödeme Tutarı**'ndan EUR girin. **Yönetim → Genel Bakış** veri sağlığını tek ekranda gösterir. |
 | Çok sayıda irsaliye "Sınıflandırılmadı" | **Yönetim → Tanıma Kuralları**: sağdaki "Tanınmayan Belge No kalıpları"na tıklayın, deneme kutusunda sonucu görün, uygun kuralı ekleyip **Etkiyi önizle → Kaydet ve uygula**. |
@@ -194,9 +300,40 @@ npm run dev          # geliştirme sunucusu
 npm run build        # üretim derlemesi
 ```
 
-- Kimlik doğrulama tamamen sunucu tarafındadır (`@supabase/ssr`); tarayıcıya service-role anahtarı asla gitmez.
+- Kimlik doğrulama tamamen sunucu tarafındadır (`@supabase/ssr`); tarayıcıya ne service-role ne de
+  anon anahtarı gider. Oturumun tek kaynağı `rpc_oturum_profilim()`'dir (`src/lib/auth.ts`).
 - RLS: istemci **salt okunur**; hiçbir tabloda istemci yazma politikası yoktur. Tüm yazmalar rol
   kontrolü yapan route handler'lardan geçer.
+- **Yeni kod yazarken (güvenlik kuralları):**
+  - Sayfa: `requireUser()` / `requireRole([...])`. API ucu: ilk satırda `apiSession([...roller])`;
+    `null` dönerse 401/403. Geçici şifreyle giren kullanıcı için `apiSession` da `null` döner.
+  - GET / HEAD dışındaki bütün istekler (yol ne olursa olsun) ara katmanda (`src/middleware.ts`)
+    köken denetiminden geçer; durum değiştiren işi **GET ile yapmayın**.
+  - Yeni tablo / fonksiyon API rollerine **kapalı doğar** (0011). Gereken hibeyi göçte açıkça verin:
+    `grant select on public.<tablo> to authenticated;` ·
+    `grant execute on function public.<f>(...) to authenticated, service_role;` — ve tabloya RLS +
+    `my_role()` / `is_staff()` / `my_firm_ids()` kullanan bir SELECT politikası ekleyin.
+  - `SECURITY DEFINER` fonksiyonlarda `set search_path = public, pg_temp` ve içeride rol denetimi şart.
+  - Yalnız sunucunun (servis rolü) çağıracağı fonksiyon: gövdenin ilk satırı
+    `perform public.yalniz_servis();` olsun ve hibe yalnız `service_role`'e verilsin (hibe bir gün
+    yanlışlıkla genişlese de fonksiyon başka rolü reddeder).
+  - Veri döndüren her şey `my_role()` üzerinden karar verir: `my_role()` pasif, profilsiz, oturumu
+    kapatılmış ve geçici şifresini değiştirmemiş hesap için `NULL` döner. Yeni politikada / fonksiyonda
+    yalnız `auth.uid()` ya da `auth.role() = 'authenticated'` ile yetinmeyin.
+  - Bir kullanıcının oturumlarını kapatmak için `rpc_oturumlari_kapat` kullanın (kimlik sunucusundaki
+    oturumu silmek tek başına yetmez: verilmiş erişim jetonu süresi dolana dek geçerli kalır).
+  - Oturum geçerliliği tek yerde hesaplanır (`oturum_gecerli`): muaf oturum **ya da** (jeton,
+    `sessions_valid_after` sınırından sonra verilmiş **ve** oturum, `sessions_created_after`
+    sınırından sonra açılmış). Şifre doğrulayan yeni bir uç yazarsanız giriş ucundaki sırayı
+    izleyin: `denemeBaslat` → şifre doğrulaması → `girisDogrula` (deneme, hesabın son oturum
+    sınırından önce başladıysa oturum kapatılır ve şifre yeniden doğrulanır).
+  - Kullanıcının yazdığı düzenli ifadeyi çalıştıran kod `src/lib/guvenlik/kuralSuresi.ts`
+    üzerinden gider: kayıt / önizlemede `yavasKuralBul`, toplu çalıştırmada `sureliCalistir`
+    (yalnız saf, eşzamanlı hesaplar için: kesilen işin `finally` blokları çalışmaz).
+  - Sayfaya satır içi `<script>` / `onclick="..."` / `eval` eklemeyin (CSP engeller); dış kaynak
+    (yazı tipi, betik, görsel) gerekiyorsa `src/lib/guvenlik/csp.ts` güncellenir.
+  - Kullanıcıya dönen hata iletilerinde veritabanı / kimlik sunucusu ayrıntısı vermeyin; ayrıntı
+    `console.error` ile sunucu günlüğüne yazılır.
 - Para hesapları EUR **tam kuruş (cent) tamsayısıyla** yapılır; TL tutarlar bilgi amaçlıdır.
 - Mutabakat sürümlüdür: her hesap yeni `recon_run` altına yazılır, sonra işaretçi çevrilir —
   yarım sonuç asla görünmez. Motor deterministiktir (aynı veri → aynı tahsis).

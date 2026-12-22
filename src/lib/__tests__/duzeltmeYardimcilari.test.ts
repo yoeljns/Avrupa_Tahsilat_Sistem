@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { vadesiGecmisHaritasi } from '@/lib/export/vadesiGecmis'
-import { cronYetkili, trGunBasiUtc } from '@/lib/geceHesabi'
+import { cronKarari, gecePenceresinde, trGunBasiUtc } from '@/lib/geceHesabi'
 import { tetikAdi } from '@/lib/kosuEtiketleri'
 import { oneriKurus } from '@/lib/odemeTutari'
 
@@ -27,15 +27,33 @@ describe('Excel "Vadesi Geçmiş": bugüne göre, konsinye, firma başına', () 
 })
 
 describe('gece hesabı yardımcıları', () => {
-  it('CRON_SECRET yoksa uç açıktır (günlük koruma sınırlar)', () => {
-    expect(cronYetkili(null, null)).toBe(true)
-    expect(cronYetkili('Bearer herhangi', null)).toBe(true)
+  const gece = new Date('2026-12-22T00:20:00Z')
+  const gunduz = new Date('2026-12-22T10:00:00Z')
+  it('gece penceresi: 00:00–01:15 UTC', () => {
+    expect(gecePenceresinde(new Date('2026-12-22T00:00:00Z'))).toBe(true)
+    expect(gecePenceresinde(new Date('2026-12-22T00:59:59Z'))).toBe(true)
+    expect(gecePenceresinde(new Date('2026-12-22T01:14:59Z'))).toBe(true)
+    expect(gecePenceresinde(new Date('2026-12-22T01:15:00Z'))).toBe(false)
+    expect(gecePenceresinde(new Date('2026-12-21T23:59:59Z'))).toBe(false)
+    expect(gecePenceresinde(gunduz)).toBe(false)
   })
-  it('CRON_SECRET varsa yalnız doğru Bearer başlığı', () => {
-    expect(cronYetkili('Bearer gizli-123', 'gizli-123')).toBe(true)
-    expect(cronYetkili('Bearer gizli-124', 'gizli-123')).toBe(false)
-    expect(cronYetkili('gizli-123', 'gizli-123')).toBe(false)
-    expect(cronYetkili(null, 'gizli-123')).toBe(false)
+  it('CRON_SECRET yoksa uç yalnız gece penceresinde açıktır', () => {
+    expect(cronKarari(null, null, gece)).toBe('pencere')
+    expect(cronKarari('Bearer herhangi', null, gece)).toBe('pencere')
+    expect(cronKarari(null, null, gunduz)).toBe('ret')
+    expect(cronKarari('Bearer herhangi', null, gunduz)).toBe('ret')
+    expect(cronKarari(null, '', gunduz)).toBe('ret')
+  })
+  it('CRON_SECRET varsa yalnız doğru Bearer başlığı (pencere fark etmez)', () => {
+    for (const an of [gece, gunduz]) {
+      expect(cronKarari('Bearer gizli-123', 'gizli-123', an)).toBe('anahtar')
+      expect(cronKarari('Bearer gizli-124', 'gizli-123', an)).toBe('ret')
+      expect(cronKarari('gizli-123', 'gizli-123', an)).toBe('ret')
+      expect(cronKarari('bearer gizli-123', 'gizli-123', an)).toBe('ret')
+      expect(cronKarari('Bearer gizli-123 ', 'gizli-123', an)).toBe('ret')
+      expect(cronKarari('', 'gizli-123', an)).toBe('ret')
+      expect(cronKarari(null, 'gizli-123', an)).toBe('ret')
+    }
   })
   it('Türkiye gün başı UTC 21:00 (önceki gün)', () => {
     expect(trGunBasiUtc('2026-10-01')).toBe('2026-09-30T21:00:00.000Z')

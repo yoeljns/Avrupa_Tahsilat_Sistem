@@ -2,7 +2,7 @@ import Link from 'next/link'
 import MigrationNeeded, { isMissingRelationError } from '@/components/MigrationNeeded'
 import RecomputeButton from '@/components/RecomputeButton'
 import StatCard from '@/components/StatCard'
-import { getSessionProfile, isStaffRole } from '@/lib/auth'
+import { isStaffRole, requireUser } from '@/lib/auth'
 import { eur, todayISO, trDate, trDateTime } from '@/lib/format'
 import { tetikAdi } from '@/lib/kosuEtiketleri'
 import { panoOzeti, veriTazeligi, type PanoOzeti, type VeriTazeligi } from '@/lib/queries'
@@ -13,7 +13,7 @@ import { tazelikDurumu } from '@/lib/tazelik'
 export const dynamic = 'force-dynamic'
 
 export default async function DashboardPage() {
-  const session = (await getSessionProfile())!
+  const session = await requireUser()
   const staff = isStaffRole(session.role)
   const supabase = await createServerSupabase()
 

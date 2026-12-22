@@ -101,10 +101,11 @@ export default function UserAdmin({ users, selfId, sahipMi }: { users: UserRow[]
         : onay.tur === 'durum'
           ? { action: 'update', userId: u.id, isActive: !u.isActive }
           : { action: 'update', userId: u.id, resetPassword: true }
-    const r = await postJson<{ tempPassword?: string }>('/api/admin/users', govde)
+    const r = await postJson<{ tempPassword?: string; uyari?: string }>('/api/admin/users', govde)
     setMesgul(false)
     setOnay(null)
     if (!r.ok) return toast(r.error, 'hata')
+    if (r.data.uyari) toast(r.data.uyari, 'hata')
     if (onay.tur === 'sifre' && r.data.tempPassword) {
       setSifre({ email: u.email, sifre: r.data.tempPassword, kopyalandi: false })
       toast('Yeni geçici şifre oluşturuldu.')
@@ -135,7 +136,7 @@ export default function UserAdmin({ users, selfId, sahipMi }: { users: UserRow[]
   return (
     <div className="space-y-6">
       <Card>
-        <CardTitle icon={<UserPlus className="h-4 w-4" />} sub="Kişiye e-posta gitmez; oluşan geçici şifreyi siz iletirsiniz. İlk girişte kendisi değiştirebilir (Hesabım).">
+        <CardTitle icon={<UserPlus className="h-4 w-4" />} sub="Kişiye e-posta gitmez; oluşan geçici şifreyi siz iletirsiniz. İlk girişte kendi şifresini belirlemek zorundadır.">
           Yeni kullanıcı
         </CardTitle>
         <form onSubmit={olustur} className="mt-4 grid grid-cols-1 items-end gap-3 md:grid-cols-[2fr_2fr_1.5fr_auto]">
@@ -341,13 +342,13 @@ export default function UserAdmin({ users, selfId, sahipMi }: { users: UserRow[]
         )}
         {onay?.tur === 'sifre' && (
           <p>
-            <strong>{onay.u.email}</strong> için yeni bir geçici şifre oluşturulur; eski şifresi hemen geçersiz olur.
+            <strong>{onay.u.email}</strong> için yeni bir geçici şifre oluşturulur; eski şifresi hemen geçersiz olur, açık oturumları kapanır ve ilk girişte kendi şifresini belirlemesi istenir.
           </p>
         )}
         {onay?.tur === 'durum' &&
           (onay.u.isActive ? (
             <p>
-              <strong>{onay.u.email}</strong> artık giriş yapamaz. Kayıtları ve geçmişi silinmez; istediğiniz zaman yeniden aktifleştirebilirsiniz.
+              <strong>{onay.u.email}</strong> artık giriş yapamaz; açık oturumları hemen kapanır. Kayıtları ve geçmişi silinmez; istediğiniz zaman yeniden aktifleştirebilirsiniz.
             </p>
           ) : (
             <p>

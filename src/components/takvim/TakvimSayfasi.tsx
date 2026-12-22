@@ -2,7 +2,7 @@ import Link from 'next/link'
 import MigrationNeeded, { isMissingRelationError } from '@/components/MigrationNeeded'
 import StatCard from '@/components/StatCard'
 import IndirDugmesi from '@/components/ui/IndirDugmesi'
-import { getSessionProfile, isStaffRole } from '@/lib/auth'
+import { isStaffRole, requireUser } from '@/lib/auth'
 import { eur, monthOf, todayISO, trMonth } from '@/lib/format'
 import { kategoriEtiketi } from '@/lib/kategoriMeta'
 import { takvim, type TakvimVerisi } from '@/lib/queries'
@@ -24,7 +24,7 @@ interface Props {
 // Konsinye ve Peşin takvim sayfalarının ortak iskeleti. Veri TEK ağ turunda
 // gelir (rpc_takvim); görünüm, sütun, arama ve sıralama tarayıcıda değişir.
 export default async function TakvimSayfasi({ taraf, yol, baslik, aciklama, arama }: Props) {
-  const session = (await getSessionProfile())!
+  const session = await requireUser()
   const staff = isStaffRole(session.role)
   const supabase = await createServerSupabase()
   const bugun = todayISO()

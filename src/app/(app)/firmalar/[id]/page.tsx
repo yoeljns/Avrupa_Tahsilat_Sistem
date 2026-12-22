@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import InvoiceActions from '@/components/InvoiceActions'
 import KategoriRozeti from '@/components/KategoriRozeti'
 import MigrationNeeded, { isMissingRelationError } from '@/components/MigrationNeeded'
-import { getSessionProfile, isStaffRole } from '@/lib/auth'
+import { isStaffRole, requireUser } from '@/lib/auth'
 import { eur, todayISO, trDate, trMonth } from '@/lib/format'
 import { SINIFSIZ_KOD, kategoriBul, kategoriEtiketi, tarafAdlari } from '@/lib/kategoriMeta'
 import { firmaDetay, type FirmaDetay, type FirmaDetayTahsis, type FirmaDetayTaksit } from '@/lib/queries'
@@ -35,7 +35,7 @@ export default async function FirmaDetayPage({
   const { id } = await params
   const tumTaksitler = (await searchParams).tum === '1'
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
-  const session = (await getSessionProfile())!
+  const session = await requireUser()
   const staff = isStaffRole(session.role)
   const supabase = await createServerSupabase()
 

@@ -19,8 +19,11 @@ export interface SinamaSonucu {
   /** üretilen dosyanın boyutu */
   bayt?: number
   ms: number
+  /** Sabit, genel bir açıklama. Kütüphanenin hata metni dışarı verilmez (sunucu günlüğüne yazılır). */
   hata?: string
 }
+
+const URETILEMEDI = 'Belge üretilemedi (ayrıntı sunucu günlüğünde).'
 
 /** Uydurma veri: üç firma, iki ay (bu ay ve gelecek ay), bir alacaklı. */
 function ornekVeri(bugun: string): BakiyeVerisi {
@@ -63,7 +66,8 @@ export async function excelSinamasi(simdi: Date = new Date()): Promise<SinamaSon
     const gecerli = baytlar.length > 1000 && baytlar[0] === 0x50 && baytlar[1] === 0x4b
     return { ok: gecerli, bayt: baytlar.length, ms: Math.round(performance.now() - t0), ...(gecerli ? {} : { hata: 'Üretilen dosya geçerli görünmüyor.' }) }
   } catch (e) {
-    return { ok: false, ms: Math.round(performance.now() - t0), hata: e instanceof Error ? e.message : String(e) }
+    console.error('[belge-sinamasi] Excel üretilemedi:', e instanceof Error ? e.message : e)
+    return { ok: false, ms: Math.round(performance.now() - t0), hata: URETILEMEDI }
   }
 }
 
@@ -87,6 +91,7 @@ export async function pdfSinamasi(): Promise<SinamaSonucu> {
     const gecerli = baytlar.length > 1000 && baytlar.subarray(0, 5).toString('latin1') === '%PDF-'
     return { ok: gecerli, bayt: baytlar.length, ms: Math.round(performance.now() - t0), ...(gecerli ? {} : { hata: 'Üretilen dosya geçerli görünmüyor.' }) }
   } catch (e) {
-    return { ok: false, ms: Math.round(performance.now() - t0), hata: e instanceof Error ? e.message : String(e) }
+    console.error('[belge-sinamasi] PDF üretilemedi:', e instanceof Error ? e.message : e)
+    return { ok: false, ms: Math.round(performance.now() - t0), hata: URETILEMEDI }
   }
 }

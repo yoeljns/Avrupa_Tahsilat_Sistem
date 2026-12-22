@@ -14,28 +14,74 @@ export const dynamic = 'force-dynamic'
 // Excel ve bir PDF dosyası üretilir, yalnız boyutları döner (gerçek veri yok).
 // Yayından sonra kütüphanelerin ve yazı tipinin sunucuda yüklendiğini oturum
 // açmadan doğrulamak içindir.
+//
+// Uç oturumsuz çağrılabildiği için ölçümler SUNUCU ÖRNEĞİ BAŞINA önbelleklenir:
+// art arda gelen istekler veritabanını ve işlemciyi yormaz. BAŞARISIZ sonuç da
+// (daha kısa süre) önbellekte kalır: arıza sırasında her istek yeniden denemez.
+// Hata ayrıntısı dışarı verilmez (sunucu günlüğüne yazılır).
 
-export async function GET(request: Request) {
-  const belgeIstendi = new URL(request.url).searchParams.get('belge') === '1'
-  const bolge = process.env.VERCEL_REGION ?? 'yerel'
-  let turlar: number[] = []
-  let hata: string | null = null
+const OLCUM_OMRU_MS = 30_000
+const BELGE_OMRU_MS = 5 * 60_000
+const HATALI_OLCUM_OMRU_MS = 5_000
+const HATALI_BELGE_OMRU_MS = 30_000
+
+interface Olcum {
+  turlar: number[]
+  hata: boolean
+}
+type BelgeSonucu = { excel: Awaited<ReturnType<typeof excelSinamasi>>; pdf: Awaited<ReturnType<typeof pdfSinamasi>> }
+
+let sonOlcum: Kayit<Olcum> | null = null
+let sonBelge: Kayit<BelgeSonucu> | null = null
+
+async function olc(): Promise<Olcum> {
   try {
     const supabase = createClient(supabaseUrl(), supabaseAnonKey(), {
       auth: { autoRefreshToken: false, persistSession: false },
     })
+    const turlar: number[] = []
     for (let i = 0; i < 3; i++) {
       const t0 = performance.now()
-      // Oturumsuz istek: RLS boş liste döndürür — yalnız süre ölçülür
-      await supabase.from('app_settings').select('key').limit(1)
+      // Oturumsuz, veri okumayan tur: yalnız süre ölçülür
+      const { error } = await supabase.rpc('rpc_saglik')
+      if (error) throw new Error(error.message)
       turlar.push(Math.round(performance.now() - t0))
     }
+    return { turlar, hata: false }
   } catch (e) {
-    hata = e instanceof Error ? e.message : String(e)
-    turlar = []
+    console.error('[saglik] veritabanı turu başarısız:', e instanceof Error ? e.message : e)
+    return { turlar: [], hata: true }
   }
+}
+
+interface Kayit<T> {
+  /** bu andan sonra yeniden üretilir */
+  bitis: number
+  deger: Promise<T>
+}
+
+function onbellekli<T>(kayit: Kayit<T> | null, omur: number, uret: () => Promise<T>): Kayit<T> {
+  const simdi = Date.now()
+  return kayit && simdi < kayit.bitis ? kayit : { bitis: simdi + omur, deger: uret() }
+}
+
+export async function GET(request: Request) {
+  const belgeIstendi = new URL(request.url).searchParams.get('belge') === '1'
+  const bolge = process.env.VERCEL_REGION ?? 'yerel'
+
+  const olcum = (sonOlcum = onbellekli(sonOlcum, OLCUM_OMRU_MS, olc))
+  const { turlar, hata } = await olcum.deger
+  // Hatalı ölçüm kısa süre tutulur: sorun geçince çabuk düzelir ama her istek yeniden denemez
+  if (hata) olcum.bitis = Math.min(olcum.bitis, Date.now() + HATALI_OLCUM_OMRU_MS)
+
+  let belge: BelgeSonucu | undefined
+  if (belgeIstendi) {
+    const kayit = (sonBelge = onbellekli(sonBelge, BELGE_OMRU_MS, async () => ({ excel: await excelSinamasi(), pdf: await pdfSinamasi() })))
+    belge = await kayit.deger
+    if (!(belge.excel.ok && belge.pdf.ok)) kayit.bitis = Math.min(kayit.bitis, Date.now() + HATALI_BELGE_OMRU_MS)
+  }
+
   const enHizli = turlar.length > 0 ? Math.min(...turlar) : null
-  const belge = belgeIstendi ? { excel: await excelSinamasi(), pdf: await pdfSinamasi() } : undefined
   return NextResponse.json(
     {
       durum: hata || (belge && !(belge.excel.ok && belge.pdf.ok)) ? 'hata' : 'ok',
@@ -48,7 +94,7 @@ export async function GET(request: Request) {
           : enHizli < 60
             ? 'Uygulama ve veritabanı aynı bölgede (normal).'
             : 'Uygulama veritabanından uzak: her sorgu ' + enHizli + ' ms yol alıyor.',
-      hata,
+      hata: hata ? 'Veritabanına ulaşılamadı.' : null,
       ...(belge ? { belge } : {}),
     },
     { headers: { 'Cache-Control': 'no-store' } },
