@@ -128,6 +128,10 @@ başlayan istekleri bu projenin yayınına **aktarır**. Bu projeye alan adı ek
   `https://avrupa-tahsilat-sistem.vercel.app/tahsilat/api/saglik?istek=1` aynı `adres` değerini
   (kendi internet adresiniz) göstermelidir. Farklıysa aktarım ziyaretçi adresini gizliyordur:
   giriş deneme sınırı bütün kullanıcıları tek adres sayar. Düzeltilene kadar önceki sürüme dönün.
+  Adresin açıldığı gün (25 Aralık 2026) canlıda böyle doğrulandı: Vercel, projeler arası aktarımda
+  ziyaretçi adresini korudu; istekle gönderilen uydurma `X-Forwarded-For` / `X-Real-IP` başlıkları
+  uygulamanın gördüğü adresi değiştirmedi. Aktarılan yanıtlarda yalnız bu uygulamanın başlıkları
+  vardı (her biri bir kez) ve çerezler iki yönde de geçti.
 
 ---
 
