@@ -7,14 +7,16 @@
  * bilgilendirir: bu cihazdaki oturum kapanmıştır, diğer cihazlardaki oturumların
  * kapanması bir saate kadar sürebilir.
  */
+import { tamYol } from '@/lib/adres'
+
 export async function cikisYap(): Promise<void> {
   let tamKapandi = true
   try {
-    const yanit = await fetch('/api/auth/logout', { method: 'POST' })
+    const yanit = await fetch(tamYol('/api/auth/logout'), { method: 'POST' })
     const govde = (await yanit.json().catch(() => null)) as { tamKapandi?: boolean } | null
     tamKapandi = govde?.tamKapandi !== false
   } catch {
     // Ağ hatası: giriş sayfası oturumu sunucuda yeniden denetler (oturum sürüyorsa geri yollar)
   }
-  window.location.assign(tamKapandi ? '/login' : '/login?durum=cikis')
+  window.location.assign(tamYol(tamKapandi ? '/login' : '/login?durum=cikis'))
 }

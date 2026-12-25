@@ -5,6 +5,7 @@ import { useState } from 'react'
 import Button from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
 import { useToast } from '@/components/ui/Toast'
+import { tamYol } from '@/lib/adres'
 import { formatCents } from '@/lib/engine/money'
 import { oneriKurus } from '@/lib/odemeTutari'
 
@@ -33,7 +34,7 @@ export default function OdemeTutarGirisi({ id, islemKodu, durum, gelenTl, oneriK
   async function gonder(govde: Record<string, unknown>, basari: string) {
     setMesgul(true)
     try {
-      const res = await fetch(`/api/payments/${id}`, {
+      const res = await fetch(tamYol(`/api/payments/${id}`), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(govde),

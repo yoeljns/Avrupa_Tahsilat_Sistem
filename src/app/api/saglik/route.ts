@@ -2,6 +2,8 @@ import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { supabaseAnonKey, supabaseUrl } from '@/lib/env'
 import { excelSinamasi, pdfSinamasi } from '@/lib/export/belgeSinamasi'
+import { genelKok } from '@/lib/guvenlik/genelKok'
+import { istemciIp } from '@/lib/guvenlik/istemciIp'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -14,6 +16,13 @@ export const dynamic = 'force-dynamic'
 // Excel ve bir PDF dosyası üretilir, yalnız boyutları döner (gerçek veri yok).
 // Yayından sonra kütüphanelerin ve yazı tipinin sunucuda yüklendiğini oturum
 // açmadan doğrulamak içindir.
+//
+// ?istek=1 → isteğin SUNUCUDAN görünüşü: sayılan ziyaretçi adresi, alan adı ve yayının
+// genel kökü. Uygulama alan adının sahibi değildir; istekler başka bir projeden
+// aktarılır (bkz. lib/adres.ts). Aktarım zinciri değiştiğinde, giriş denemesi sınırının
+// saydığı adresin gerçekten ziyaretçinin adresi olduğu buradan doğrulanır: aynı
+// bilgisayardan genel adresle ve yayının kendi adıyla çağrılır, `adres` aynı olmalıdır.
+// Yanıt yalnız isteği gönderenin KENDİ bilgisini taşır.
 //
 // Uç oturumsuz çağrılabildiği için ölçümler SUNUCU ÖRNEĞİ BAŞINA önbelleklenir:
 // art arda gelen istekler veritabanını ve işlemciyi yormaz. BAŞARISIZ sonuç da
@@ -65,8 +74,32 @@ function onbellekli<T>(kayit: Kayit<T> | null, omur: number, uret: () => Promise
   return kayit && simdi < kayit.bitis ? kayit : { bitis: simdi + omur, deger: uret() }
 }
 
+/** Başlık değeri, yanıtta gösterilecek kadar (uzun ya da boş değer kısaltılır / null) */
+function kisa(deger: string | null): string | null {
+  const s = (deger ?? '').trim()
+  return s ? s.slice(0, 200) : null
+}
+
+function istekGorunumu(basliklar: Headers) {
+  return {
+    // giriş denemesi sınırının sayacağı adres (IPv6'da /64 ön eki)
+    adres: istemciIp(basliklar) || null,
+    alan: kisa(basliklar.get('host')),
+    iletilen_alan: kisa(basliklar.get('x-forwarded-host')),
+    genel_kok: genelKok(basliklar.get('host')),
+    basliklar: {
+      'x-real-ip': kisa(basliklar.get('x-real-ip')),
+      'x-forwarded-for': kisa(basliklar.get('x-forwarded-for')),
+      'x-vercel-forwarded-for': kisa(basliklar.get('x-vercel-forwarded-for')),
+      'x-vercel-proxied-for': kisa(basliklar.get('x-vercel-proxied-for')),
+    },
+  }
+}
+
 export async function GET(request: Request) {
-  const belgeIstendi = new URL(request.url).searchParams.get('belge') === '1'
+  const sorgu = new URL(request.url).searchParams
+  const belgeIstendi = sorgu.get('belge') === '1'
+  const istekIstendi = sorgu.get('istek') === '1'
   const bolge = process.env.VERCEL_REGION ?? 'yerel'
 
   const olcum = (sonOlcum = onbellekli(sonOlcum, OLCUM_OMRU_MS, olc))
@@ -96,6 +129,7 @@ export async function GET(request: Request) {
             : 'Uygulama veritabanından uzak: her sorgu ' + enHizli + ' ms yol alıyor.',
       hata: hata ? 'Veritabanına ulaşılamadı.' : null,
       ...(belge ? { belge } : {}),
+      ...(istekIstendi ? { istek: istekGorunumu(request.headers) } : {}),
     },
     { headers: { 'Cache-Control': 'no-store' } },
   )

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useRef, useState } from 'react'
+import { tamYol } from '@/lib/adres'
 import { aktarimOzeti } from '@/lib/import/etiketler'
 
 // İki aşamalı içe aktarma paneli: dosya seç → önizleme → onayla.
@@ -60,7 +61,7 @@ export default function ImportPanel({ kind, title, description, accept }: Import
     try {
       const form = new FormData()
       form.append('file', file)
-      const res = await fetch(`/api/import/${kind}/preview`, { method: 'POST', body: form })
+      const res = await fetch(tamYol(`/api/import/${kind}/preview`), { method: 'POST', body: form })
       const body = await res.json().catch(() => null)
       if (!res.ok) {
         setError(body?.error ?? 'Önizleme başarısız.')
@@ -79,7 +80,7 @@ export default function ImportPanel({ kind, title, description, accept }: Import
     setBusy('commit')
     setError(null)
     try {
-      const res = await fetch(`/api/import/${kind}/commit`, {
+      const res = await fetch(tamYol(`/api/import/${kind}/commit`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ batchId: preview.batchId }),

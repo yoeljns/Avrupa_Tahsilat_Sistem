@@ -1,4 +1,15 @@
 import type { NextConfig } from "next";
+import { CANLI_KOK, ESKI_ALAN, TEMEL_YOL } from "./src/lib/adres";
+
+// Uygulamanın eski adresi, desen olarak (noktalar kaçışlı). Öneksiz bir adres yalnız
+// BURADA bu uygulamanın eski bir adresidir (yer imi). Yeni alan adında öneksiz yollar
+// başka projelerindir; oraya gelen istek bu yayına zaten yalnız önekle aktarılır.
+const ESKI_ALAN_DESENI = ESKI_ALAN.replace(/\./g, "\\.");
+
+// Önekin altında OLMAYAN her yol; çatının kendi dosyaları (eski sürümden açık kalmış bir
+// sekme artık var olmayan dosyaları ister) ve /.well-known (barındırıcının) dışında.
+// ".+?": çatının eşleştirmesi sonda tek "/" kabul eder, o dışarıda kalır.
+const ESKI_ADRES = `/:path((?!${TEMEL_YOL.slice(1)}(?:/|$)|_next/|\\.well-known/).+?)`;
 
 // Her yanıta eklenen güvenlik başlıkları. İçerik Güvenlik Politikası (CSP) burada
 // değil ara katmandadır (src/middleware.ts): her sayfa yanıtına ayrı nonce gerekir.
@@ -18,6 +29,9 @@ const GUVENLIK_BASLIKLARI = [
 ];
 
 const nextConfig: NextConfig = {
+  // Uygulama alan adının "/tahsilat" yolunda yaşar. <Link>, yönlendirici, sayfalardaki
+  // redirect() ve statik dosyalar öneki kendiliğinden alır; gerisi: src/lib/adres.ts.
+  basePath: TEMEL_YOL,
   // "X-Powered-By: Next.js" başlığı gönderilmez
   poweredByHeader: false,
   // Sayfalar arası gidiş-gelişte istemci yönlendirici önbelleği. Next
@@ -26,8 +40,25 @@ const nextConfig: NextConfig = {
   experimental: {
     staleTimes: { dynamic: 30, static: 180 },
   },
+  // Önekin DIŞINDAKİ adresler (`basePath: false`: yol olduğu gibi eşleşir). Hepsi geçicidir
+  // (307): kalıcı yönlendirmeyi (308) tarayıcılar süresiz saklar; adres bir gün yeniden
+  // değişirse eski yer imleri çalışmayan bir yere kilitlenirdi. Sorgu dizgisi korunur.
+  //  - Eski adreste öneksiz yollar yeni adrese gider (kök dahil).
+  //  - Başka her adda (önizleme yayını, yerel) yalnız kök, aynı adresteki uygulamaya gider.
+  // Alan adının sahibi olan proje bu yayına yalnız "/tahsilat/…" yollarını aktarır;
+  // bu kurallar aktarılan isteklerle hiç eşleşmez (döngü olmaz).
+  async redirects() {
+    const eskiAdreste = [{ type: "host" as const, value: ESKI_ALAN_DESENI }];
+    return [
+      { source: "/", has: eskiAdreste, destination: `${CANLI_KOK}${TEMEL_YOL}`, basePath: false, permanent: false },
+      { source: ESKI_ADRES, has: eskiAdreste, destination: `${CANLI_KOK}${TEMEL_YOL}/:path`, basePath: false, permanent: false },
+      { source: "/", destination: TEMEL_YOL, basePath: false, permanent: false },
+    ];
+  },
   async headers() {
-    return [{ source: "/:path*", headers: GUVENLIK_BASLIKLARI }];
+    // `basePath: false`: önekin altında da dışında da (önek dışındaki 404 dahil). Yukarıdaki
+    // yönlendirmelerin yanıtları gövdesizdir; "next start" onlara bu başlıkları eklemez.
+    return [{ source: "/:path*", headers: GUVENLIK_BASLIKLARI, basePath: false }];
   },
   // exceljs'in zip kütüphanesi (yalnız Excel OKUMA yolunda kullanılır) isteğe bağlı
   // bir bulut depolama paketini tembelce yükler. Uygulama Excel'i yalnız YAZAR; o

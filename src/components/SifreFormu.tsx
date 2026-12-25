@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { tamYol } from '@/lib/adres'
 import { SIFRE_EN_AZ, SIFRE_KURALLARI, sifreDenetle } from '@/lib/guvenlik/sifreKurali'
 
 /**
@@ -33,7 +34,7 @@ export default function SifreFormu({ email, zorunlu = false }: { email: string; 
     setBusy(true)
     setMessage(null)
     try {
-      const res = await fetch('/api/auth/password', {
+      const res = await fetch(tamYol('/api/auth/password'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ currentPassword: mevcut, password }),
@@ -45,11 +46,11 @@ export default function SifreFormu({ email, zorunlu = false }: { email: string; 
       }
       if (body?.yenidenGiris) {
         // Bu oturum da kapatıldı: yeni şifreyle giriş istenir
-        window.location.assign('/login')
+        window.location.assign(tamYol('/login'))
         return
       }
       if (zorunlu) {
-        window.location.assign('/')
+        window.location.assign(tamYol('/'))
         return
       }
       setMessage({ ok: !body?.uyari, text: body?.uyari ?? 'Şifreniz güncellendi. Başka cihazlardaki oturumlarınız kapatıldı.' })

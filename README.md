@@ -88,6 +88,45 @@ Boya/hırdavat toptan satışı için **alacak ve tahsilat takip sistemi**. Sat�
 
 ---
 
+## Adres
+
+Uygulama **`https://www.dayson.tech/tahsilat`** adresinde çalışır. `www.dayson.tech` alan adı başka
+bir Vercel projesine (bayi sipariş uygulaması, `/syonetim`) bağlıdır; o proje `/tahsilat` ile
+başlayan istekleri bu projenin yayınına **aktarır**. Bu projeye alan adı eklenmez. Bu belgede
+`/setup`, `/api/saglik` gibi yazılan yollar uygulamanın kendi yollarıdır; tam adres için başlarına
+`https://www.dayson.tech/tahsilat` gelir.
+
+- **Önek tek yerde yazılır:** `src/lib/adres.ts` (`TEMEL_YOL`, `CANLI_KOK`, `ESKI_ALAN`).
+  `next.config.ts`'teki `basePath`, çerez yolları ve yönlendirmeler oradan türer;
+  `vercel.json`'daki zamanlayıcı adresi testle ona bağlıdır.
+- **Kod kuralı:** uygulama içi adresler **öneksiz** yazılır (`<Link href="/firmalar">`,
+  `router.push`, `redirect`); öneki çatı ekler. Çatının bilmediği yerler — `fetch`,
+  `window.location`, düz `<a>` / `<form>`, çerez yolu — adresi `tamYol()` ile kurar.
+  `src/lib/__tests__/adres.test.ts` kaynakları tarar: kuralı çiğneyen satır testi kırar.
+- **Eski adres** (`https://avrupa-tahsilat-sistem.vercel.app/…`) yeni adrese yönlendirir; eski yer
+  imleri çalışmaya devam eder. Aktarımın hedefi olduğu için yayın
+  `avrupa-tahsilat-sistem.vercel.app/tahsilat/…` adresinden doğrudan da açılır (kapatılamaz: aktarılan
+  istek de oraya gelir); orada da aynı korumalar geçerlidir.
+- **Çerezler yalnız bu uygulamanın yoluna gider:** oturum çerezi `ats-oturum` (`Path=/tahsilat`),
+  cihaz çerezi `ats-cihaz` (`Path=/tahsilat/api/auth`). Alan adındaki diğer projenin sunucusu bu
+  çerezleri görmez; başka adla gelen çerez oturum sayılmaz.
+- **Yönlendirmeler ve köken denetimi** yayının genel köküne göre çalışır
+  (`src/lib/guvenlik/genelKok.ts`): üretimde `https://www.dayson.tech`. Aktarılan istekte sunucunun
+  gördüğü alan adı kullanıcının adres çubuğundaki ad olmayabilir; kod buna güvenmez. Önizleme ve
+  yerel çalışmada her şey isteğin kendi adresiyle çalışır (`http://localhost:3000/tahsilat`).
+  Uygulama başka bir alan adında yayınlanacaksa `APP_URL=https://<alan-adı>/tahsilat` ortam
+  değişkeni verilir (isteğe bağlı; biçimi tutmayan değer yok sayılır).
+- **Alan adının sahibi projede gereken:** `/tahsilat` ve `/tahsilat/:path*` isteklerini
+  `https://avrupa-tahsilat-sistem.vercel.app/tahsilat/:path*` adresine aktaran kural (Next.js
+  `rewrites`, `basePath: false`). O projenin bütün yollara yazdığı güvenlik başlıkları `/tahsilat`
+  altını kapsamamalıdır: bu uygulama kendi başlıklarını (CSP dahil) kendisi yazar.
+- **Yayından sonra denetim:** `https://www.dayson.tech/tahsilat/api/saglik?istek=1` ile
+  `https://avrupa-tahsilat-sistem.vercel.app/tahsilat/api/saglik?istek=1` aynı `adres` değerini
+  (kendi internet adresiniz) göstermelidir. Farklıysa aktarım ziyaretçi adresini gizliyordur:
+  giriş deneme sınırı bütün kullanıcıları tek adres sayar. Düzeltilene kadar önceki sürüme dönün.
+
+---
+
 ## Kurulum (adım adım)
 
 Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://vercel.com) hesabı,
@@ -132,7 +171,7 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
 > çalışmıyorken giriş açık bırakılmaz).
 
 > **Gece otomatik hesap (0008):** `vercel.json`'daki `crons` kaydı her gece 00:00 UTC'de
-> (≈ 03:00 Türkiye) `/api/cron/gece-hesabi` ucunu çağırır; uç o gün henüz tam hesap
+> (≈ 03:00 Türkiye) `/tahsilat/api/cron/gece-hesabi` ucunu çağırır; uç o gün henüz tam hesap
 > yapılmadıysa bütün sistemi yeniden hesaplar (günde en fazla bir kez). Vercel Cron yalnız
 > üretim dağıtımında çalışır. **`CRON_SECRET` tanımlıysa** (önerilir, 3. adım) ucu yalnız
 > Vercel'in zamanlayıcısı çağırabilir. **Tanımlı değilse** uç yalnız gece penceresinde
@@ -149,10 +188,10 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
 > **Bölge:** `vercel.json` uygulama sunucusunu Frankfurt'a (`fra1`) sabitler; Supabase
 > projesi de Frankfurt'tadır (`eu-central-1`). İkisi farklı kıtalarda olursa her sorgu
 > ~90 ms yol alır ve sayfalar saniyeler sürer. Supabase'i başka bölgede kurarsanız
-> `regions` değerini ona en yakın Vercel bölgesiyle değiştirin. Kontrol: `/api/saglik`.
+> `regions` değerini ona en yakın Vercel bölgesiyle değiştirin. Kontrol: `/tahsilat/api/saglik`.
 
 ### 5) Kurulum sihirbazını çalıştırın
-1. Tarayıcıda `https://<vercel-adresiniz>/setup` sayfasını açın.
+1. Tarayıcıda `https://www.dayson.tech/tahsilat/setup` sayfasını açın.
 2. 3. adımda belirlediğiniz `SETUP_SECRET` değerini girin → **Kurulumu Başlat**.
 3. Sihirbaz şu kullanıcıları oluşturur ve **geçici şifrelerini bir kez** gösterir —
    hepsini kopyalayıp güvenle saklayın:
@@ -215,12 +254,16 @@ yeniden hesaplanır.
   sürerken **hiç girmediği** bir cihaz ve adresten giren kullanıcı pencere boyunca giremeyebilir.
 - **Deneme sayacı çalışmıyorsa giriş kapalı kalır** ("hizmete ulaşılamıyor"); sınırsız denemeye
   açılmaz.
-- **Oturum çerezi** tarayıcıdaki betiklerden okunamaz (`HttpOnly`), yalnız HTTPS ile gönderilir.
+- **Oturum çerezi** tarayıcıdaki betiklerden okunamaz (`HttpOnly`), yalnız HTTPS ile ve yalnız
+  uygulamanın kendi yoluna (`/tahsilat`) gönderilir.
 
 **Uygulama**
 - Durum değiştiren bütün istekler (yolu ne olursa olsun, GET / HEAD dışındaki her istek) yalnız
   uygulamanın kendi adresinden kabul edilir; başka bir siteden gönderilen istek 403 alır. Sayfalar
-  başka sitelerde çerçeve içine alınamaz.
+  başka sitelerde çerçeve içine alınamaz. (Aynı alan adındaki diğer proje "başka site" sayılmaz:
+  bkz. Bilinen sınırlar.)
+- Uç yanıtları (JSON, Excel, PDF) ve sayfalar önbelleğe alınmaz (`Cache-Control: private, no-store`):
+  aradaki hiçbir katman bir kullanıcının yanıtını saklayıp başkasına sunamaz.
 - **Tanıma kurallarındaki düzenli ifadeler** süre denetiminden geçer: bazı metinlerde aşırı yavaş
   çalışan ifade (iç içe / art arda sınırsız yineleme) kaydedilemez; ifadeler metnin ilk 256
   karakterinde sınanır; sınıflandırma ve dosya çözümleme sabit süre bütçesiyle çalışır. Böylece
@@ -255,6 +298,12 @@ yeniden hesaplanır.
    destekliyorsa). Bilinen sızıntılarda geçen şifreleri reddeder.
 
 **Bilinen sınırlar**
+- **Alan adı paylaşımlıdır.** `www.dayson.tech` üzerindeki diğer proje (bayi sipariş uygulaması)
+  tarayıcı için bu uygulamayla **aynı sitedir**. Çerez yolu çerezin o projenin sunucusuna gitmesini
+  engeller, ama iki projeyi tarayıcının içinde birbirinden ayırmaz: o projede bir betik açığı (XSS)
+  olursa, oturumu açık bir kullanıcının tarayıcısından bu uygulamaya onun adına istek gönderilebilir.
+  Bu yüzden alan adına yalnız güvenilen projeler konur. Tam ayrım için uygulama ayrı bir alt alan
+  adına (ör. `tahsilat.dayson.tech`) taşınır.
 - İki adımlı doğrulama (MFA) yoktur; hesap güvenliği şifreye ve deneme sınırına dayanır.
 - Kimlik sunucusuna uygulama atlanarak yapılan doğrudan denemeleri Supabase'in kendi istek sınırı
   karşılar (herkese açık anahtar tarayıcıya gönderilmez, ama gizli de sayılmaz).
@@ -275,7 +324,7 @@ yeniden hesaplanır.
 | `/setup` "Kurulum daha önce tamamlanmış" diyor | Normal — kullanıcılar zaten oluşturulmuş. Yeni kullanıcı/şifre işlemleri **Yönetim → Kullanıcılar**'dan yapılır. |
 | Pazarlamacı hiç firma göremiyor | Firmaların sorumlu e-postası ile kullanıcının giriş e-postası birebir aynı olmalı. **Yönetim → Bayiler ve Sorumlular**'da firmaları işaretleyip **Sorumlu ata** deyin (ya da bayi listesini güncelleyip yeniden yükleyin). |
 | Excel'de / tablolarda SORUMLU sütunu boş | Firmalara henüz sorumlu atanmamış. **Yönetim → Bayiler ve Sorumlular** → "Sorumlusu olmayanlar" süzgeci → işaretleyip atayın. |
-| "Excel'e aktar" ya da "PDF indir" hata veriyor | `https://<adresiniz>/api/saglik?belge=1` açın: `belge.excel.ok` ve `belge.pdf.ok` **true** olmalı (sunucu örnek birer dosya üretip boyutlarını döndürür). "Veritabanı güncellemesi (0009 / 0010) uygulanmamış" iletisi geliyorsa 4. adımdaki ilgili dosyayı çalıştırın. |
+| "Excel'e aktar" ya da "PDF indir" hata veriyor | `https://www.dayson.tech/tahsilat/api/saglik?belge=1` açın: `belge.excel.ok` ve `belge.pdf.ok` **true** olmalı (sunucu örnek birer dosya üretip boyutlarını döndürür). "Veritabanı güncellemesi (0009 / 0010) uygulanmamış" iletisi geliyorsa 4. adımdaki ilgili dosyayı çalıştırın. |
 | Giriş "Çok fazla hatalı deneme yapıldı" diyor | Deneme sınırı doldu (bkz. **Güvenlik**). 15 dakika sonra kendiliğinden açılır; beklemeden açmak için Yönetici **Şifre sıfırla** ile yeni geçici şifre verir (sayaç da sıfırlanır). |
 | Giriş "Giriş hizmetine şu anda ulaşılamıyor" diyor | Veritabanına ya da kimlik hizmetine ulaşılamadı. Uygulama yeni güncellendiyse 4. adımdaki son migration'ın (`0011_guvenlik.sql`) çalıştırıldığını kontrol edin; `/api/saglik` `durum: ok` vermeli. |
 | Giriş sayfasında "Oturumunuz sona erdi ya da hesabınız etkin değil" yazıyor | Şifreniz değişti / sıfırlandı, hesabınız pasifleştirildi ya da oturum süresi doldu. Yeniden giriş yapın; giremiyorsanız Yöneticiye başvurun. |
@@ -289,14 +338,14 @@ yeniden hesaplanır.
 | Rakamlar beklediğinizden farklı | **İnceleme** sayfasını kontrol edin: sınıflandırma bekleyenler, iadeler ve 31/12 kayıtları hesaplara katılmaz. Panodaki **Yeniden Hesapla** ile mutabakatı hemen tazeleyebilirsiniz (her gece kendiliğinden de yapılır). EUR tutarı boş ödemeler hiçbir borca yazılmaz: **İnceleme → Ödeme Tutarı**'ndan EUR girin. **Yönetim → Genel Bakış** veri sağlığını tek ekranda gösterir. |
 | Çok sayıda irsaliye "Sınıflandırılmadı" | **Yönetim → Tanıma Kuralları**: sağdaki "Tanınmayan Belge No kalıpları"na tıklayın, deneme kutusunda sonucu görün, uygun kuralı ekleyip **Etkiyi önizle → Kaydet ve uygula**. |
 | İçe aktarma "kurallar önizlemeden sonra değişti" diyor | Önizleme ile onay arasında tanıma kuralları değişmiş. Dosyayı yeniden önizleyip onaylayın. |
-| Sayfalar yavaş açılıyor | `https://<adresiniz>/api/saglik` açın: `sunucu_bolgesi` `fra1` ve `en_hizli_tur_ms` 60'ın altında olmalı (normalde ~35). Değilse Vercel'de son dağıtımın üretimde olduğunu ve `vercel.json`'daki bölgeyi kontrol edin. |
+| Sayfalar yavaş açılıyor | `https://www.dayson.tech/tahsilat/api/saglik` açın: `sunucu_bolgesi` `fra1` ve `en_hizli_tur_ms` 60'ın altında olmalı (normalde ~35). Değilse Vercel'de son dağıtımın üretimde olduğunu ve `vercel.json`'daki bölgeyi kontrol edin. |
 
 ## Geliştiriciler için
 
 ```bash
 npm install          # bağımlılıklar
 npm test             # birim testleri (motor, parserlar, kategoriler, kurallar)
-npm run dev          # geliştirme sunucusu
+npm run dev          # geliştirme sunucusu → http://localhost:3000/tahsilat
 npm run build        # üretim derlemesi
 ```
 

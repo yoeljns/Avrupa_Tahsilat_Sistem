@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
+import { tamYol } from '@/lib/adres'
 
 export default function RecomputeButton() {
   const router = useRouter()
@@ -16,7 +17,7 @@ export default function RecomputeButton() {
     setBusy(true)
     setError(null)
     try {
-      const res = await fetch('/api/recompute', { method: 'POST' })
+      const res = await fetch(tamYol('/api/recompute'), { method: 'POST' })
       const body = await res.json().catch(() => null)
       if (!res.ok) {
         setError(body?.error ?? 'Hesaplama başarısız.')

@@ -14,7 +14,18 @@ export interface Cerez {
   value: string
 }
 
-const CEREZ_DESENI = /^sb-.*-auth-token(\.\d+)?$/
+/**
+ * Oturum çerezinin adı. Kimlik kitaplığının varsayılanı ("sb-<proje>-auth-token")
+ * yerine uygulamanın kendi adı kullanılır:
+ *  - alan adı başka projelerle paylaşılır; aynı kimlik projesini kullanan bir başka
+ *    uygulamanın çereziyle karışmaz;
+ *  - uygulamanın eski adresinde "/" yoluyla verilmiş eski çerezler artık OKUNMAZ
+ *    (aynı adla iki ayrı yolda çerez kalsaydı hangisinin okunacağı belirsiz olurdu).
+ * Büyük oturum birden çok parçaya bölünür: "ats-oturum.0", "ats-oturum.1", …
+ */
+export const OTURUM_CEREZI = 'ats-oturum'
+
+const CEREZ_DESENI = /^ats-oturum(\.\d+)?$/
 
 export function oturumCerezleri(cerezler: Cerez[]): Cerez[] {
   return cerezler

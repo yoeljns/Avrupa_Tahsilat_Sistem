@@ -1,6 +1,9 @@
 // Tarayıcıda dosya indirme: doğrudan bağlantı yerine fetch → blob.
 // Sunucu hata dönerse (yetki, eksik göç, zaman aşımı) kullanıcı ham JSON
 // sayfası yerine Türkçe bir bildirim görür.
+// `url` uygulama İÇİ adrestir ('/api/export/…'); alan adındaki önek burada eklenir.
+
+import { tamYol } from '@/lib/adres'
 
 export type IndirmeSonucu = { ok: true; dosyaAdi: string } | { ok: false; error: string; status: number }
 
@@ -22,7 +25,7 @@ export function dosyaAdiCoz(baslik: string | null, yedek: string): string {
 export async function dosyaIndir(url: string, yedekAd: string): Promise<IndirmeSonucu> {
   let res: Response
   try {
-    res = await fetch(url, { cache: 'no-store' })
+    res = await fetch(tamYol(url), { cache: 'no-store' })
   } catch {
     return { ok: false, error: 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.', status: 0 }
   }

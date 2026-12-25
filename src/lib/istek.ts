@@ -1,10 +1,13 @@
 // Tarayıcıdan JSON POST: sunucunun Türkçe hata iletisini aynen döndürür.
+// `url` uygulama İÇİ adrestir ('/api/admin/…'); alan adındaki önek burada eklenir.
+
+import { tamYol } from '@/lib/adres'
 
 export type IstekSonucu<T> = { ok: true; data: T } | { ok: false; error: string; status: number }
 
 export async function postJson<T = Record<string, unknown>>(url: string, body: unknown): Promise<IstekSonucu<T>> {
   try {
-    const res = await fetch(url, {
+    const res = await fetch(tamYol(url), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

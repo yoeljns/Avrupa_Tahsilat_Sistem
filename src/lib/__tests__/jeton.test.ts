@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jetonBitisi, jetonTazeMi, type Cerez } from '@/lib/jeton';
+import { OTURUM_CEREZI, jetonBitisi, jetonTazeMi, oturumCerezleri, type Cerez } from '@/lib/jeton';
 
 const SIMDI = Date.UTC(2026, 6, 28, 12, 0, 0); // 2026-07-28 12:00Z
 
@@ -14,11 +14,11 @@ function cerezYap(jwt: string | null, opts: { base64?: boolean; parcali?: boolea
   if (opts.parcali) {
     const orta = Math.floor(deger.length / 2);
     return [
-      { name: "sb-abcdef-auth-token.0", value: deger.slice(0, orta) },
-      { name: "sb-abcdef-auth-token.1", value: deger.slice(orta) },
+      { name: "ats-oturum.0", value: deger.slice(0, orta) },
+      { name: "ats-oturum.1", value: deger.slice(orta) },
     ];
   }
-  return [{ name: "sb-abcdef-auth-token", value: deger }];
+  return [{ name: "ats-oturum", value: deger }];
 }
 
 describe("jetonBitisi", () => {
@@ -40,9 +40,9 @@ describe("jetonBitisi", () => {
   it("çerez yoksa / bozuksa / jeton yoksa null döner", () => {
     expect(jetonBitisi([])).toBeNull();
     expect(jetonBitisi([{ name: "baska-cerez", value: "x" }])).toBeNull();
-    expect(jetonBitisi([{ name: "sb-abcdef-auth-token", value: "bozuk-json" }])).toBeNull();
+    expect(jetonBitisi([{ name: "ats-oturum", value: "bozuk-json" }])).toBeNull();
     expect(jetonBitisi(cerezYap(null))).toBeNull();
-    expect(jetonBitisi([{ name: "sb-abcdef-auth-token", value: '{"access_token":"tek-parca"}' }])).toBeNull();
+    expect(jetonBitisi([{ name: "ats-oturum", value: '{"access_token":"tek-parca"}' }])).toBeNull();
   });
 });
 
@@ -65,6 +65,33 @@ describe("jetonTazeMi — şüphede kalınca DAİMA ağa çıkan yola düşer", 
 
   it("çözülemeyen her durumda false (güvenli taraf)", () => {
     expect(jetonTazeMi([], SIMDI)).toBe(false);
-    expect(jetonTazeMi([{ name: "sb-x-auth-token", value: "{}" }], SIMDI)).toBe(false);
+    expect(jetonTazeMi([{ name: "ats-oturum", value: "{}" }], SIMDI)).toBe(false);
+  });
+});
+
+describe("oturum çerezinin adı", () => {
+  const gecerli = JSON.stringify({ access_token: jwtYap(Math.floor(SIMDI / 1000) + 3600) });
+
+  it("uygulamanın kendi adıdır", () => {
+    expect(OTURUM_CEREZI).toBe("ats-oturum");
+    expect(oturumCerezleri(cerezYap(jwtYap(1), { base64: true, parcali: true })).map((c) => c.name)).toEqual(["ats-oturum.0", "ats-oturum.1"]);
+  });
+
+  it("başka adlı çerez oturum sayılmaz: eski adresin çerezi, aynı alan adındaki başka uygulamanınki, benzer adlar", () => {
+    for (const name of [
+      "sb-abcdef-auth-token", // taşınmadan önceki ad (kimlik kitaplığının varsayılanı)
+      "sb-abcdef-auth-token.0",
+      "syonetim-auth-token", // aynı alan adındaki sipariş uygulaması
+      "ats-oturum-2",
+      "ats-oturum.x",
+      "ats-oturum.",
+      "xats-oturum",
+      "ATS-OTURUM",
+      "ats-cihaz",
+    ]) {
+      expect(oturumCerezleri([{ name, value: gecerli }]), name).toEqual([]);
+      expect(jetonTazeMi([{ name, value: gecerli }], SIMDI), name).toBe(false);
+    }
+    expect(jetonTazeMi([{ name: "ats-oturum", value: gecerli }], SIMDI)).toBe(true);
   });
 });

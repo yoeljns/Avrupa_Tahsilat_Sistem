@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { useToast } from '@/components/ui/Toast'
+import { tamYol } from '@/lib/adres'
 import { DAVRANISLAR, atanabilirKategoriler, davranisOf, type KategoriMeta } from '@/lib/kategoriMeta'
 
 // Sınıflandırma bekleyen (OTHER) irsaliyeler için toplu onay tablosu.
@@ -58,7 +59,7 @@ export default function ReviewClassifyTable({ rows, kategoriler }: { rows: Revie
     setBusy(true)
     setError(null)
     try {
-      const res = await fetch('/api/review/classify', {
+      const res = await fetch(tamYol('/api/review/classify'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ items }),

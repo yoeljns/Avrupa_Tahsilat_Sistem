@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { tamYol } from '@/lib/adres'
 
 // Veri sıfırlama paneli — yalnız yy@avrupagroup.com görür (sayfa tarafında da korunur).
 
@@ -16,7 +17,7 @@ export default function ResetDataPanel() {
     setBusy(true)
     setError(null)
     try {
-      const res = await fetch('/api/admin/reset-data', {
+      const res = await fetch(tamYol('/api/admin/reset-data'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ confirm }),

@@ -21,6 +21,7 @@ import Badge from '@/components/ui/Badge'
 import { buttonClass } from '@/components/ui/Button'
 import Card, { CardTitle } from '@/components/ui/Card'
 import PageHeader from '@/components/ui/PageHeader'
+import { tamYol } from '@/lib/adres'
 import { isAdminRole, requireRole } from '@/lib/auth'
 import { alanEtiketi, islemEtiketi, kayitYazisi } from '@/lib/denetimEtiketleri'
 import { eur, trDateTime } from '@/lib/format'
@@ -153,7 +154,7 @@ export default async function YonetimGenelBakis() {
         description="Sistemin anlık durumu. Sorun gösteren her satır, düzeltileceği sayfaya götürür."
         actions={
           <>
-            <a href="/api/export/borclar" className={buttonClass('secondary', 'md')}>
+            <a href={tamYol('/api/export/borclar')} className={buttonClass('secondary', 'md')}>
               <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> Borç Raporu
             </a>
             <RecomputeButton />
@@ -225,7 +226,7 @@ export default async function YonetimGenelBakis() {
                 </div>
                 {s.sayi > 0 &&
                   (s.indir ? (
-                    <a href={s.href} className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-blue-700 hover:underline">
+                    <a href={tamYol(s.href)} className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-blue-700 hover:underline">
                       {s.eylem} <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
                     </a>
                   ) : (

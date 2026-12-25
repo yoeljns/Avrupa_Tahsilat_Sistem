@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { LoaderCircle, Search } from 'lucide-react'
 import { useOturum } from '@/components/Oturum'
+import { tamYol } from '@/lib/adres'
 import { aramayaHazirla, firmaAra, type AranabilirFirma } from '@/lib/firmaArama'
 
 // FİRMA ARAMA — üst çubuk. Kod ya da ad yazılır (Türkçe harf / büyük-küçük duyarsız),
@@ -23,7 +24,7 @@ let onbellek: { kim: string; zaman: number; liste: Promise<AranabilirFirma[]> } 
 
 function firmalariYukle(kim: string): Promise<AranabilirFirma[]> {
   if (onbellek && onbellek.kim === kim && Date.now() - onbellek.zaman < ONBELLEK_SURESI) return onbellek.liste
-  const liste = fetch('/api/firmalar/kisa')
+  const liste = fetch(tamYol('/api/firmalar/kisa'))
     .then(async (r) => {
       if (!r.ok) throw new Error(String(r.status))
       const veri = (await r.json()) as { firmalar: Array<[string, string, string, string | null]> }

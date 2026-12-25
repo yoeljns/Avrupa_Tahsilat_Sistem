@@ -1,12 +1,15 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { tamYol } from '@/lib/adres'
 import { supabaseAnonKey, supabaseUrl } from '@/lib/env'
 import { httpsMi, sertCerez } from '@/lib/guvenlik/cerez'
 import { cspOlustur, nonceUret } from '@/lib/guvenlik/csp'
+import { genelKok } from '@/lib/guvenlik/genelKok'
 import { ayniKokIstegi } from '@/lib/guvenlik/kokDenetimi'
-import { jetonTazeMi, oturumCerezleri } from '@/lib/jeton'
+import { OTURUM_CEREZI, jetonTazeMi, oturumCerezleri } from '@/lib/jeton'
 
-// Her isteğin önünde çalışır:
+// Her isteğin önünde çalışır (yalnız uygulamanın kendi yolu altında, /tahsilat; yollar
+// burada ÖNEKSİZ görünür: "/login", "/api/…"):
 //  1. Durum değiştiren (POST/PUT/PATCH/DELETE) istek başka bir siteden geliyorsa
 //     reddeder (CSRF). Denetim YOLDAN BAĞIMSIZDIR: yol burada çözülmemiş haliyle
 //     görünür ("/%61pi/…" gibi yüzde-kodlu bir önek "/api" sayılmaz); kural yola
@@ -29,6 +32,11 @@ export async function middleware(request: NextRequest) {
   const isApi = altindaMi(yol, '/api')
   const isPublic = PUBLIC_PATHS.some((p) => altindaMi(yol, p))
   const https = request.nextUrl.protocol === 'https:' || httpsMi(request.headers.get('x-forwarded-proto'))
+  const host = request.headers.get('host') ?? request.nextUrl.host
+  // Yayının genel kökü ("https://www.dayson.tech"); önizleme ve yerel çalışmada null.
+  // İstek alan adının sahibi olan projeden AKTARILMIŞ olabilir: Host o zaman bu yayının
+  // kendi adıdır, kullanıcının adres çubuğundaki ad değil (bkz. guvenlik/genelKok.ts).
+  const kok = genelKok(host)
 
   // --- 1) CSRF: başka kökten gelen POST/PUT/PATCH/DELETE (hangi yola olursa olsun) ---
   if (
@@ -36,7 +44,8 @@ export async function middleware(request: NextRequest) {
       method: request.method,
       origin: request.headers.get('origin'),
       secFetchSite: request.headers.get('sec-fetch-site'),
-      host: request.headers.get('host') ?? request.nextUrl.host,
+      host,
+      ekKokler: kok ? [kok] : [],
     })
   ) {
     return NextResponse.json(
@@ -61,13 +70,20 @@ export async function middleware(request: NextRequest) {
     }
     const yanit = NextResponse.next({ request: { headers: basliklar } })
     if (csp) yanit.headers.set('Content-Security-Policy', csp)
+    // Uç yanıtları (JSON, dosya) kişiye özeldir: aradaki hiçbir önbellek (alan adının
+    // sahibi projenin aktarımı dahil) saklamasın. Kendi başlığını yazan uç onu korur.
+    if (isApi) yanit.headers.set('Cache-Control', 'private, no-store')
     return yanit
   }
+  // Yönlendirme adresi TAM yazılmak zorundadır (çatı ara katmandan göreli adres kabul
+  // etmez). Genel kök biliniyorsa ona göre kurulur; isteğin Host'una göre kurulsaydı,
+  // aktarılan istekte kullanıcı genel adresten bu yayının vercel.app adına düşerdi.
   const yonlendir = (hedef: string): NextResponse => {
-    const adres = request.nextUrl.clone()
-    adres.pathname = hedef
-    adres.search = ''
-    const yanit = NextResponse.redirect(adres)
+    // nextUrl öneki kendisi taşır: pathname ÖNEKSİZ verilir
+    const kendi = request.nextUrl.clone()
+    kendi.pathname = hedef
+    kendi.search = ''
+    const yanit = NextResponse.redirect(kok ? new URL(tamYol(hedef), kok) : kendi)
     if (csp) yanit.headers.set('Content-Security-Policy', csp)
     return yanit
   }
@@ -104,6 +120,7 @@ export async function middleware(request: NextRequest) {
   // --- 3c) Jeton bitmiş/çözülemedi: doğrulama + oturum tazeleme ---
   let response = devam()
   const supabase = createServerClient(url, anonKey, {
+    cookieOptions: { name: OTURUM_CEREZI },
     cookies: {
       getAll() {
         return request.cookies.getAll()
@@ -134,5 +151,9 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)'],
+  // Yollar ÖNEKSİZ yazılır; öneki çatı ekler. Kök ('/') AYRICA yazılmak zorundadır: önek
+  // varken ikinci desen "/tahsilat/…" biçimine derlenir ve uygulamanın kökünü ("/tahsilat")
+  // TUTMAZ; pano o zaman ara katmansız (CSP'siz, oturum tazelemesiz) sunulurdu.
+  // Denetimi: src/lib/__tests__/adres.test.ts ("ara katmanın kapsadığı adresler").
+  matcher: ['/', '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)'],
 }

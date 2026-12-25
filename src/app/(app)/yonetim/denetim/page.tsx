@@ -5,6 +5,7 @@ import { buttonClass } from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
 import { Input, Select } from '@/components/ui/Field'
 import PageHeader from '@/components/ui/PageHeader'
+import { tamYol } from '@/lib/adres'
 import { requireRole } from '@/lib/auth'
 import { ISLEM_ETIKETLERI, KAYIT_TURU_ETIKETLERI, degisiklikSatirlari, islemEtiketi, kayitYazisi } from '@/lib/denetimEtiketleri'
 import { trDateTime } from '@/lib/format'
@@ -92,7 +93,7 @@ export default async function DenetimPage({
       />
 
       <Card>
-        <form className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7" action="/yonetim/denetim" method="get">
+        <form className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7" action={tamYol('/yonetim/denetim')} method="get">
           <label className="block">
             <span className="text-xs font-semibold text-slate-600">Kayıt türü</span>
             <Select name="tur" defaultValue={tur} boyut="sm" className="mt-1">

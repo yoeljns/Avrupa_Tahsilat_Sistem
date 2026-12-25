@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { tamYol } from '@/lib/adres'
 
 /**
  * Giriş formu. `uyari='oturum'`: kullanıcı geçersiz bir oturumla (süresi dolmuş,
@@ -26,7 +27,7 @@ export default function GirisFormu({ uyari }: { uyari: 'oturum' | 'cikis' | null
     setUzun(false)
     const zamanlayici = window.setTimeout(() => setUzun(true), 3000)
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(tamYol('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -38,7 +39,7 @@ export default function GirisFormu({ uyari }: { uyari: 'oturum' | 'cikis' | null
         return
       }
       // Tam sayfa geçişi: önceki oturumdan bellekte kalan hiçbir sayfa verisi taşınmaz
-      window.location.assign(body?.sifreDegismeli ? '/sifre-degistir' : '/')
+      window.location.assign(tamYol(body?.sifreDegismeli ? '/sifre-degistir' : '/'))
     } catch {
       setError('Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.')
       setBusy(false)

@@ -107,6 +107,55 @@ describe('aynı kök denetimi (CSRF)', () => {
       expect(g({ method, origin: 'https://kotu.example' })).toBe(false)
     }
   })
+
+  // Uygulama alan adının sahibi değildir: istek başka bir projeden aktarılır, Host bu
+  // yayının kendi adıdır; tarayıcının yazdığı Origin ise genel adrestir.
+  describe('aktarılan istek: yayının genel kökü', () => {
+    const genel = 'https://www.dayson.tech'
+    const a = (o: Partial<Parameters<typeof ayniKokIstegi>[0]>) => g({ ekKokler: [genel], ...o })
+    it('Origin genel kökse Host başka olsa da geçer', () => {
+      expect(a({ origin: genel })).toBe(true)
+      expect(a({ origin: 'https://WWW.DAYSON.TECH' })).toBe(true)
+      expect(a({ origin: genel, host: null })).toBe(true)
+      for (const method of ['PUT', 'PATCH', 'DELETE']) expect(a({ method, origin: genel })).toBe(true)
+    })
+    it('yayının kendi adı da geçmeye devam eder', () => {
+      expect(a({ origin: `https://${host}` })).toBe(true)
+    })
+    it('genel köke yalnız BENZEYEN kökler reddedilir', () => {
+      for (const origin of [
+        'http://www.dayson.tech', // şema farkı
+        'https://www.dayson.tech:8443', // port farkı
+        'https://dayson.tech', // çıplak alan adı
+        'https://alt.www.dayson.tech',
+        'https://tahsilat.dayson.tech',
+        'https://www.dayson.tech.kotu.example',
+        'https://kotu-www.dayson.tech',
+        'https://www.dayson.tech@kotu.example',
+        'https://kotu.example/https://www.dayson.tech',
+        'https://kotu.example',
+        'null',
+        '',
+      ]) {
+        expect(a({ origin }), origin).toBe(false)
+      }
+    })
+    it('liste boşsa ya da verilmediyse davranış değişmez', () => {
+      expect(g({ origin: genel, ekKokler: [] })).toBe(false)
+      expect(g({ origin: genel })).toBe(false)
+    })
+    it('Origin varsa Sec-Fetch-Site yine üstün gelemez; yoksa yine o belirler', () => {
+      expect(a({ origin: 'https://kotu.example', secFetchSite: 'same-origin' })).toBe(false)
+      expect(a({ secFetchSite: 'same-origin' })).toBe(true)
+      expect(a({ secFetchSite: 'cross-site' })).toBe(false)
+      expect(a({ secFetchSite: 'same-site' })).toBe(false)
+    })
+    it('listedeki değer kök biçiminde değilse (yol, sonda bölü) eşleşmez: kimse yanlışlıkla izin almaz', () => {
+      expect(g({ origin: genel, ekKokler: [genel + '/'] })).toBe(false)
+      expect(g({ origin: genel, ekKokler: [genel + '/tahsilat'] })).toBe(false)
+      expect(g({ origin: 'https://kotu.example', ekKokler: ['*'] })).toBe(false)
+    })
+  })
 })
 
 describe('şifre kuralları', () => {
@@ -165,15 +214,19 @@ describe('geçici şifre', () => {
 })
 
 describe('oturum çerezi seçenekleri', () => {
-  it('HttpOnly + SameSite=Lax + path=/ her zaman; Secure yalnız HTTPS', () => {
+  it('HttpOnly + SameSite=Lax + yol = uygulamanın öneki her zaman; Secure yalnız HTTPS', () => {
     expect(sertCerez({ maxAge: 100, httpOnly: false, sameSite: 'none', path: '/x' }, true)).toEqual({
       maxAge: 100,
       httpOnly: true,
       sameSite: 'lax',
-      path: '/',
+      path: '/tahsilat',
       secure: true,
     })
-    expect(sertCerez(undefined, false)).toEqual({ httpOnly: true, sameSite: 'lax', path: '/', secure: false })
+    expect(sertCerez(undefined, false)).toEqual({ httpOnly: true, sameSite: 'lax', path: '/tahsilat', secure: false })
+    // kimlik kitaplığının "/" yolu da (alan adının tamamı: başka projelerin yolları) ezilir
+    expect(sertCerez({ path: '/' }, true).path).toBe('/tahsilat')
+    // alan adı (Domain) hiç verilmez: çerez yalnız onu veren ada gider, alt alan adlarına değil
+    expect(sertCerez({ domain: '.dayson.tech', maxAge: 5 }, true)).toEqual({ maxAge: 5, httpOnly: true, sameSite: 'lax', path: '/tahsilat', secure: true })
     // çerez silme (maxAge 0) seçenekleri korunur
     expect(sertCerez({ maxAge: 0 }, true).maxAge).toBe(0)
   })
@@ -455,7 +508,7 @@ describe('bilinen cihaz çerezi', () => {
   })
   it('çerez seçenekleri: HttpOnly, SameSite=Strict, yalnız kimlik uçlarına, 90 gün; Secure yalnız HTTPS', () => {
     expect(CIHAZ_CEREZI).toBe('ats-cihaz')
-    expect(cihazCerezSecenekleri(true)).toEqual({ httpOnly: true, secure: true, sameSite: 'strict', path: '/api/auth', maxAge: CIHAZ_OMRU_SN })
+    expect(cihazCerezSecenekleri(true)).toEqual({ httpOnly: true, secure: true, sameSite: 'strict', path: '/tahsilat/api/auth', maxAge: CIHAZ_OMRU_SN })
     expect(cihazCerezSecenekleri(false).secure).toBe(false)
     expect(CIHAZ_OMRU_SN).toBe(90 * 86_400)
   })

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { tamYol } from '@/lib/adres'
 
 interface CreatedUser {
   email: string
@@ -20,7 +21,7 @@ export default function KurulumFormu() {
     setBusy(true)
     setError(null)
     try {
-      const res = await fetch('/api/setup', {
+      const res = await fetch(tamYol('/api/setup'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ secret }),
@@ -110,7 +111,7 @@ export default function KurulumFormu() {
                 {copied ? 'Kopyalandı ✓' : 'Tümünü Kopyala'}
               </button>
               <a
-                href="/login"
+                href={tamYol('/login')}
                 className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
               >
                 Giriş sayfasına git

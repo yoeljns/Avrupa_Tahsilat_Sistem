@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { tamYol } from '@/lib/adres'
 
 /**
  * cihaz.ts — "Bilinen cihaz" çerezi (hesap kilitleme saldırısına karşı).
@@ -14,15 +15,16 @@ import { createHash, randomBytes } from 'node:crypto'
  * Çerez kimlik DEĞİLDİR: oturum açmaz, hiçbir veriye erişim vermez; yalnız deneme
  * sınırının hangi ayağının uygulanacağını belirler. Yine de:
  *  - HttpOnly: sayfadaki betikler okuyamaz;
- *  - SameSite=Strict ve yalnız kimlik uçlarına (Path=/api/auth: giriş, şifre değişimi)
- *    gönderilir;
+ *  - SameSite=Strict ve yalnız kimlik uçlarına (Path=/tahsilat/api/auth: giriş, şifre
+ *    değişimi) gönderilir;
  *  - her başarılı girişte YENİLENİR (dışarıdan yerleştirilmiş bir değer kayda geçmez).
  */
 
 export const CIHAZ_CEREZI = 'ats-cihaz'
 /** Çerezin ömrü — veritabanındaki güven süresiyle aynı (90 gün) */
 export const CIHAZ_OMRU_SN = 90 * 24 * 60 * 60
-const CIHAZ_YOLU = '/api/auth'
+/** Tarayıcının gördüğü yol: çerez yolu çatıdan geçmez, öneki burada alır */
+const CIHAZ_YOLU = tamYol('/api/auth')
 const DESEN = /^[A-Za-z0-9_-]{32,64}$/
 
 /** Yeni rastgele çerez değeri (256 bit, base64url). */

@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { useToast } from '@/components/ui/Toast'
+import { tamYol } from '@/lib/adres'
 
 /** Çakışma/inceleme bayrağını kapatır (kontrol edildi işareti). */
 export default function ClearReviewButton({ invoiceId }: { invoiceId: string }) {
@@ -13,7 +14,7 @@ export default function ClearReviewButton({ invoiceId }: { invoiceId: string }) 
   async function clear() {
     setBusy(true)
     try {
-      const res = await fetch(`/api/invoices/${invoiceId}`, {
+      const res = await fetch(tamYol(`/api/invoices/${invoiceId}`), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clearReviewFlag: true }),

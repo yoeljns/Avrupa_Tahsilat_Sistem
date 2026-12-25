@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button'
 import { Field, Input, Select } from '@/components/ui/Field'
 import Modal from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
+import { tamYol } from '@/lib/adres'
 import { formatCents, parseEurToCents } from '@/lib/engine/money'
 import { DAVRANISLAR, SINIFSIZ_KOD, atanabilirKategoriler, davranisOf, kategoriBul, type KategoriMeta } from '@/lib/kategoriMeta'
 import { esitBol, taksitOzeti } from '@/lib/taksit'
@@ -98,7 +99,7 @@ export default function InvoiceActions({ invoice, kategoriler }: InvoiceActionsP
     setBusy(true)
     setError(null)
     try {
-      const res = await fetch(path, {
+      const res = await fetch(tamYol(path), {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
