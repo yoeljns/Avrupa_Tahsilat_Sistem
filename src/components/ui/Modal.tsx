@@ -18,11 +18,13 @@ interface Props {
   genislik?: keyof typeof GENISLIK
   /** işlem sürerken kapatmayı engelle */
   kapatilamaz?: boolean
+  /** dar ekranda (640 px altı) ekranı kaplayan alt panel olarak açılır — uzun listeler için */
+  darEkrandaTam?: boolean
 }
 
 const ODAKLANABILIR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export default function Modal({ acik, onKapat, baslik, aciklama, children, altBilgi, genislik = 'md', kapatilamaz = false }: Props) {
+export default function Modal({ acik, onKapat, baslik, aciklama, children, altBilgi, genislik = 'md', kapatilamaz = false, darEkrandaTam = false }: Props) {
   const baslikId = useId()
   const panel = useRef<HTMLDivElement>(null)
   // Üst bileşen her çizimde yeni işlev verse de etki yeniden çalışmasın (odak sıçramasın)
@@ -68,8 +70,9 @@ export default function Modal({ acik, onKapat, baslik, aciklama, children, altBi
   }, [acik])
 
   if (!acik) return null
+  // Yazdırmada pencere gizlenir: alttaki sayfa (tablo) yazdırılır.
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className={'fixed inset-0 z-50 flex justify-center print:hidden ' + (darEkrandaTam ? 'items-end sm:items-center sm:p-4' : 'items-center p-4')}>
       <div className="absolute inset-0 bg-slate-900/40" onClick={() => !kapatilamaz && onKapat()} aria-hidden="true" />
       <div
         ref={panel}
@@ -77,9 +80,13 @@ export default function Modal({ acik, onKapat, baslik, aciklama, children, altBi
         aria-modal="true"
         aria-labelledby={baslikId}
         tabIndex={-1}
-        className={'relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl bg-white text-left shadow-xl ring-1 ring-slate-200 focus:outline-none ' + GENISLIK[genislik]}
+        className={
+          'relative flex w-full flex-col overflow-hidden bg-white text-left shadow-xl ring-1 ring-slate-200 focus:outline-none ' +
+          (darEkrandaTam ? 'h-[calc(100dvh-1rem)] rounded-t-2xl sm:h-auto sm:max-h-[90vh] sm:rounded-2xl ' : 'max-h-[90vh] rounded-2xl ') +
+          GENISLIK[genislik]
+        }
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
+        <div className={'flex items-start justify-between gap-4 border-b border-slate-100 py-4 ' + (darEkrandaTam ? 'px-4 sm:px-6' : 'px-6')}>
           <div className="min-w-0">
             <h2 id={baslikId} className="text-base font-semibold text-slate-900">
               {baslik}
@@ -92,8 +99,12 @@ export default function Modal({ acik, onKapat, baslik, aciklama, children, altBi
             </button>
           )}
         </div>
-        <div className="overflow-y-auto px-6 py-5">{children}</div>
-        {altBilgi && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-6 py-3">{altBilgi}</div>}
+        <div className={'overflow-y-auto py-5 ' + (darEkrandaTam ? 'min-h-0 flex-1 px-4 sm:px-6' : 'px-6')}>{children}</div>
+        {altBilgi && (
+          <div className={'flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 py-3 ' + (darEkrandaTam ? 'px-4 sm:px-6' : 'px-6')}>
+            {altBilgi}
+          </div>
+        )}
       </div>
     </div>
   )

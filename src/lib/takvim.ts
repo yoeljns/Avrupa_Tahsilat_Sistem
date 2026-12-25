@@ -1,9 +1,9 @@
 import { normText } from '@/lib/engine/normalize'
 
-// Takvim (Konsinye / Peşin sayfaları) için SAF yardımcılar — sunucuda ve
-// tarayıcıda aynı çalışır. Tarihler ISO 'YYYY-MM-DD'; gün aritmetiği UTC ile
-// yapılır (saat dilimi kayması olmasın). "Bugün" dışarıdan verilir
-// (Türkiye saatine göre, format.todayISO).
+// Borçlar takvimi için SAF yardımcılar — sunucuda ve tarayıcıda aynı çalışır.
+// Tarihler ISO 'YYYY-MM-DD'; gün aritmetiği UTC ile yapılır (saat dilimi kayması
+// olmasın). "Bugün" dışarıdan verilir (Türkiye saatine göre, format.todayISO).
+// Gecikmiş tanımı her yerde tektir: vade < bugün VE kalan > 0.
 
 /** [borç, ödeme, kalan] — kuruş */
 export type Hucre = [number, number, number]
@@ -22,6 +22,15 @@ export interface TakvimFirmaSatiri {
   sonra_kalan: number
   /** bugüne göre vadesi geçmiş kalan (tüm aylar) */
   gecikmis: number
+  /** 0012: seçili aydan ÖNCEKİ vadelerin gecikmiş kısmı */
+  once_gecikmis?: number
+  /** 0012: seçili aydan SONRAKİ vadelerin gecikmiş kısmı (geçmiş bir ay görüntülenirken) */
+  sonra_gecikmis?: number
+  /** 0012: kalanın ve gecikmişin taraf kırılımı (iki taraf birlikte görünümde) */
+  kalan_vadeli?: number
+  kalan_pesin?: number
+  gecikmis_vadeli?: number
+  gecikmis_pesin?: number
   tarihsiz: boolean
   /** vade günü → [borç, ödeme, kalan] — yalnız seçili ay */
   gunler: Record<string, Hucre>
@@ -156,13 +165,18 @@ export function sutunHucresi(gunler: Record<string, Hucre>, sutun: Sutun, bugun:
 /**
  * Firmanın BUGÜNE göre gecikmiş kalanını üç parçaya ayırır:
  * seçili aydan önce / ay içinde / aydan sonra (geçmiş bir ay görüntülenirken).
+ * Üç parçanın toplamı firmanın gecikmişine eşittir.
  */
 export function gecikmeDagilimi(f: TakvimFirmaSatiri, ayBas: string, bugun: string): { once: number; ayIci: number; sonra: number } {
-  // Ay bugünden önce/bugün başlıyorsa önceki ayların TAMAMI gecikmiştir; ileri bir
-  // ay görüntüleniyorsa gecikmişlerin hepsi bugünden, dolayısıyla aydan öncedir.
-  const once = ayBas <= bugun ? f.once_kalan : Math.min(f.once_kalan, f.gecikmis)
   let ayIci = 0
   for (const [d, [, , k]] of Object.entries(f.gunler)) if (d < bugun && k > 0) ayIci += k
+  // 0012: veritabanı iki ucu da verir — tahmin yok
+  if (f.once_gecikmis !== undefined && f.sonra_gecikmis !== undefined) {
+    return { once: f.once_gecikmis, ayIci, sonra: f.sonra_gecikmis }
+  }
+  // Önceki sürüm: ay bugünden önce/bugün başlıyorsa önceki ayların TAMAMI gecikmiştir; ileri
+  // bir ay görüntüleniyorsa gecikmişlerin hepsi bugünden, dolayısıyla aydan öncedir.
+  const once = ayBas <= bugun ? f.once_kalan : Math.min(f.once_kalan, f.gecikmis)
   const sonra = Math.max(0, f.gecikmis - once - ayIci)
   return { once, ayIci, sonra }
 }

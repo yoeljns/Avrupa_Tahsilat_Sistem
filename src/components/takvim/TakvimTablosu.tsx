@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import Link from 'next/link'
 import { eur, trDate } from '@/lib/format'
 import {
@@ -12,10 +12,19 @@ import {
   type SutunHucresi,
   type TakvimFirmaSatiri,
 } from '@/lib/takvim'
-import { DURUM_ETIKET, DURUM_HUCRE, DURUM_KALAN_YAZI } from './durum'
-import type { SeciliHucre } from './HucreDetayi'
+import { DURUM_ETIKET, DURUM_HUCRE, DURUM_KALAN_YAZI, TIKLANIR_RAKAM } from './durum'
 
 export type Gorunum = 'sade' | 'excel'
+
+/** Tabloda tıklanan bir "gecikmiş" rakamı */
+export interface GecikmisTiklamasi {
+  /** null = alt toplam: tabloda görünen bütün firmalar */
+  firma: TakvimFirmaSatiri | null
+  /** hangi vadeler: hepsi / seçili aydan öncekiler / seçili aydan sonrakiler */
+  parca: 'tum' | 'once' | 'sonra'
+  /** tıklanan rakam (kuruş) — dökümün toplamı buna eşit olmalıdır */
+  tutar: number
+}
 
 interface Props {
   satirlar: TakvimFirmaSatiri[]
@@ -23,7 +32,10 @@ interface Props {
   gorunum: Gorunum
   bugun: string
   ayBas: string
-  onSec: (s: SeciliHucre) => void
+  /** bir hafta / gün hücresine tıklandı: o aralığın kalemleri açılır */
+  onHucre: (f: TakvimFirmaSatiri, s: Sutun, h: SutunHucresi) => void
+  /** bir "gecikmiş" rakamına tıklandı: gecikme dökümü açılır */
+  onGecikmis: (t: GecikmisTiklamasi) => void
 }
 
 // Başlık yükseklikleri sabit: Excel düzeninin ikinci başlık satırı birincinin
@@ -43,7 +55,55 @@ function tutar(v: number, kuruslu: boolean): ReactNode {
 
 function ipucu(h: SutunHucresi): string {
   const tarih = h.tarihler.map((d) => trDate(d)).join(', ')
-  return `${tarih} — ${DURUM_ETIKET[h.durum]}\nBorç ${eur(h.borc)} · Ödeme ${eur(h.odeme)} · Kalan ${eur(h.kalan)}`
+  return `${tarih} — ${DURUM_ETIKET[h.durum]}\nBorç ${eur(h.borc)} · Ödeme ${eur(h.odeme)} · Kalan ${eur(h.kalan)}\nKalemler için tıklayın`
+}
+
+const DOKUM_IPUCU = 'Gecikme dökümünü aç: ay ay, kalem kalem'
+
+/** "1.250 € gecikmiş" — tıklanınca dökümü açar */
+function GecikmisSatiri({ deger, kuruslu, guclu, onClick }: { deger: number; kuruslu: boolean; guclu?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={DOKUM_IPUCU}
+      className={'block w-full text-right text-[11px] text-red-600 hover:text-red-800 ' + TIKLANIR_RAKAM + (guclu ? ' font-medium' : '')}
+    >
+      {tutar(deger, kuruslu)} gecikmiş
+    </button>
+  )
+}
+
+/**
+ * "Önceki aylar" / "Sonraki aylar" hücresi: kalan ve altında gecikmiş kısmı. Kalanın
+ * TAMAMI gecikmişse rakamın kendisi kırmızıdır ve dökümü açar.
+ */
+function KalanVeGecikmis({
+  kalan,
+  gecikmis,
+  kuruslu,
+  kalanSinifi,
+  onGecikmis,
+}: {
+  kalan: number
+  gecikmis: number
+  kuruslu: boolean
+  kalanSinifi: string
+  onGecikmis: () => void
+}) {
+  if (gecikmis > 0 && gecikmis >= kalan) {
+    return (
+      <button type="button" onClick={onGecikmis} title={DOKUM_IPUCU} className={'font-semibold text-red-700 hover:text-red-900 ' + TIKLANIR_RAKAM}>
+        {tutar(kalan, kuruslu)}
+      </button>
+    )
+  }
+  return (
+    <>
+      <span className={kalanSinifi}>{tutar(kalan, kuruslu)}</span>
+      {gecikmis > 0 && <GecikmisSatiri deger={gecikmis} kuruslu={kuruslu} onClick={onGecikmis} />}
+    </>
+  )
 }
 
 interface Toplam {
@@ -52,7 +112,7 @@ interface Toplam {
   kalan: number
 }
 
-export default function TakvimTablosu({ satirlar, sutunlar, gorunum, bugun, ayBas, onSec }: Props) {
+export default function TakvimTablosu({ satirlar, sutunlar, gorunum, bugun, ayBas, onHucre, onGecikmis }: Props) {
   const excel = gorunum === 'excel'
 
   // "Bugün" işareti: bugünü içeren sütun vurgulanır; yoksa geçmişten geleceğe
@@ -63,7 +123,7 @@ export default function TakvimTablosu({ satirlar, sutunlar, gorunum, bugun, ayBa
 
   // Satır hücreleri + alt toplamlar tek geçişte
   const sutunToplam: Toplam[] = sutunlar.map(() => ({ borc: 0, odeme: 0, kalan: 0 }))
-  const genel = { once: 0, sonra: 0, borc: 0, odeme: 0, kalan: 0, gecikmis: 0 }
+  const genel = { once: 0, sonra: 0, borc: 0, odeme: 0, kalan: 0, gecikmis: 0, onceGecikmis: 0, sonraGecikmis: 0 }
   const hazir = satirlar.map((f) => {
     const hucreler = sutunlar.map((s, i) => {
       const h = sutunHucresi(f.gunler, s, bugun)
@@ -74,19 +134,17 @@ export default function TakvimTablosu({ satirlar, sutunlar, gorunum, bugun, ayBa
       }
       return h
     })
+    const dagilim = gecikmeDagilimi(f, ayBas, bugun)
     genel.once += f.once_kalan
     genel.sonra += f.sonra_kalan
     genel.borc += f.toplam_borc
     genel.odeme += f.toplam_odeme
     genel.kalan += f.toplam_kalan
     genel.gecikmis += f.gecikmis
-    return { f, hucreler, dagilim: gecikmeDagilimi(f, ayBas, bugun) }
+    genel.onceGecikmis += dagilim.once
+    genel.sonraGecikmis += dagilim.sonra
+    return { f, hucreler, dagilim }
   })
-
-  const sec = (e: MouseEvent<HTMLButtonElement>, f: TakvimFirmaSatiri, s: Sutun, h: SutunHucresi) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    onSec({ firma: f, sutun: s, hucre: h, x: r.left, y: r.bottom })
-  }
 
   // Sütun ayırıcı kenar: "bugün" geçişinde mavi çizgi
   const kenarBaslik = (i: number) => (i === cizgiIdx ? ' border-l-2 border-l-blue-500' : ' border-l border-l-slate-200')
@@ -169,7 +227,6 @@ export default function TakvimTablosu({ satirlar, sutunlar, gorunum, bugun, ayBa
         <tbody>
           {hazir.map(({ f, hucreler, dagilim }, satirNo) => {
             const zemin = satirNo % 2 ? 'bg-slate-50' : 'bg-white'
-            const onceTamGecikmis = f.once_kalan > 0 && dagilim.once >= f.once_kalan
             return (
               <tr key={f.firm_id} className={'group ' + zemin + ' hover:bg-sky-50'}>
                 <td
@@ -195,10 +252,13 @@ export default function TakvimTablosu({ satirlar, sutunlar, gorunum, bugun, ayBa
                 </td>
 
                 <td className={TD + ' border-l border-l-slate-100'}>
-                  <span className={onceTamGecikmis ? 'font-semibold text-red-700' : 'text-slate-700'}>{tutar(f.once_kalan, excel)}</span>
-                  {dagilim.once > 0 && !onceTamGecikmis && (
-                    <div className="text-[11px] text-red-600">{tutar(dagilim.once, excel)} gecikmiş</div>
-                  )}
+                  <KalanVeGecikmis
+                    kalan={f.once_kalan}
+                    gecikmis={dagilim.once}
+                    kuruslu={excel}
+                    kalanSinifi="text-slate-700"
+                    onGecikmis={() => onGecikmis({ firma: f, parca: 'once', tutar: dagilim.once })}
+                  />
                 </td>
 
                 {hucreler.map((h, i) => {
@@ -209,7 +269,7 @@ export default function TakvimTablosu({ satirlar, sutunlar, gorunum, bugun, ayBa
                         {h && (
                           <button
                             type="button"
-                            onClick={(e) => sec(e, f, s, h)}
+                            onClick={() => onHucre(f, s, h)}
                             title={ipucu(h)}
                             className={'block w-full min-w-[88px] rounded-md px-2 py-1 text-right whitespace-nowrap ' + DURUM_HUCRE[h.durum]}
                           >
@@ -232,7 +292,7 @@ export default function TakvimTablosu({ satirlar, sutunlar, gorunum, bugun, ayBa
                         {h && (
                           <button
                             type="button"
-                            onClick={(e) => sec(e, f, s, h)}
+                            onClick={() => onHucre(f, s, h)}
                             title={ipucu(h)}
                             className={'w-full rounded px-2 py-1.5 text-right hover:bg-slate-100 ' + DURUM_KALAN_YAZI[h.durum]}
                           >
@@ -244,9 +304,14 @@ export default function TakvimTablosu({ satirlar, sutunlar, gorunum, bugun, ayBa
                   )
                 })}
 
-                <td className={TD + ' border-l border-l-slate-100 text-slate-400'}>
-                  {tutar(f.sonra_kalan, excel)}
-                  {dagilim.sonra > 0 && <div className="text-[11px] text-red-600">{tutar(dagilim.sonra, excel)} gecikmiş</div>}
+                <td className={TD + ' border-l border-l-slate-100'}>
+                  <KalanVeGecikmis
+                    kalan={f.sonra_kalan}
+                    gecikmis={dagilim.sonra}
+                    kuruslu={excel}
+                    kalanSinifi="text-slate-400"
+                    onGecikmis={() => onGecikmis({ firma: f, parca: 'sonra', tutar: dagilim.sonra })}
+                  />
                 </td>
                 {excel && (
                   <>
@@ -256,7 +321,9 @@ export default function TakvimTablosu({ satirlar, sutunlar, gorunum, bugun, ayBa
                 )}
                 <td className={TD + (excel ? '' : ' border-l border-l-slate-100')}>
                   <span className="font-semibold text-slate-900">{tutar(f.toplam_kalan, excel)}</span>
-                  {f.gecikmis > 0 && <div className="text-[11px] font-medium text-red-600">{tutar(f.gecikmis, excel)} gecikmiş</div>}
+                  {f.gecikmis > 0 && (
+                    <GecikmisSatiri deger={f.gecikmis} kuruslu={excel} guclu onClick={() => onGecikmis({ firma: f, parca: 'tum', tutar: f.gecikmis })} />
+                  )}
                 </td>
               </tr>
             )
@@ -268,7 +335,15 @@ export default function TakvimTablosu({ satirlar, sutunlar, gorunum, bugun, ayBa
             <td className={TF + ' left-0 z-30 text-left shadow-[1px_0_0_0_rgb(226,232,240)]'}>
               TOPLAM <span className="font-normal text-slate-500">· {satirlar.length} firma</span>
             </td>
-            <td className={TF + ' z-20' + ' border-l border-l-slate-200 text-red-700'}>{tutar(genel.once, excel)}</td>
+            <td className={TF + ' z-20' + ' border-l border-l-slate-200'}>
+              <KalanVeGecikmis
+                kalan={genel.once}
+                gecikmis={genel.onceGecikmis}
+                kuruslu={excel}
+                kalanSinifi="text-slate-700"
+                onGecikmis={() => onGecikmis({ firma: null, parca: 'once', tutar: genel.onceGecikmis })}
+              />
+            </td>
             {sutunToplam.map((t, i) =>
               excel ? (
                 <Fragment key={sutunlar[i].anahtar}>
@@ -282,7 +357,15 @@ export default function TakvimTablosu({ satirlar, sutunlar, gorunum, bugun, ayBa
                 </td>
               ),
             )}
-            <td className={TF + ' z-20' + ' border-l border-l-slate-200 text-slate-500'}>{tutar(genel.sonra, excel)}</td>
+            <td className={TF + ' z-20' + ' border-l border-l-slate-200'}>
+              <KalanVeGecikmis
+                kalan={genel.sonra}
+                gecikmis={genel.sonraGecikmis}
+                kuruslu={excel}
+                kalanSinifi="text-slate-500"
+                onGecikmis={() => onGecikmis({ firma: null, parca: 'sonra', tutar: genel.sonraGecikmis })}
+              />
+            </td>
             {excel && (
               <>
                 <td className={TF + ' z-20' + ' border-l border-l-slate-200'}>{tutar(genel.borc, true)}</td>
@@ -291,7 +374,9 @@ export default function TakvimTablosu({ satirlar, sutunlar, gorunum, bugun, ayBa
             )}
             <td className={TF + ' z-20' + (excel ? '' : ' border-l border-l-slate-200')}>
               {tutar(genel.kalan, excel)}
-              {genel.gecikmis > 0 && <div className="text-[11px] font-medium text-red-600">{tutar(genel.gecikmis, excel)} gecikmiş</div>}
+              {genel.gecikmis > 0 && (
+                <GecikmisSatiri deger={genel.gecikmis} kuruslu={excel} guclu onClick={() => onGecikmis({ firma: null, parca: 'tum', tutar: genel.gecikmis })} />
+              )}
             </td>
           </tr>
         </tfoot>

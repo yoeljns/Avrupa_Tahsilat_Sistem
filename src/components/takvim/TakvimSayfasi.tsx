@@ -1,95 +1,184 @@
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import MigrationNeeded, { isMissingRelationError } from '@/components/MigrationNeeded'
-import StatCard from '@/components/StatCard'
 import IndirDugmesi from '@/components/ui/IndirDugmesi'
 import { isStaffRole, requireUser } from '@/lib/auth'
+import { TARAFLAR, TARAF_ADI, borclarSuzgeciOku, type Arama, type BorcTarafi } from '@/lib/borclar/adres'
+import { yasAraligi, type YasDilimi } from '@/lib/borclar/gecikmeDokumu'
 import { eur, monthOf, todayISO, trMonth } from '@/lib/format'
 import { kategoriEtiketi } from '@/lib/kategoriMeta'
-import { takvim, type TakvimVerisi } from '@/lib/queries'
+import { takvim, type TakvimTarafOzeti, type TakvimVerisi } from '@/lib/queries'
 import { createServerSupabase } from '@/lib/supabase/server'
+import { ayAraligi } from '@/lib/takvim'
 import AySecici from './AySecici'
+import { BorcAyrintisiSaglayici, GecikmisDugmesi, type AyrintiIstegi } from './BorcAyrintisi'
 import KategoriSuzgeci from './KategoriSuzgeci'
 import OzetSeridi, { type OzetOgesi } from './OzetSeridi'
 import VadeTakvimi from './VadeTakvimi'
 
-interface Props {
-  taraf: 'PESIN' | 'VADELI'
-  /** sayfa adresi: '/konsinye' ya da '/pesin' */
-  yol: string
-  baslik: string
-  aciklama: string
-  arama: { ay?: string; kategori?: string }
-}
-
-// Konsinye ve Peşin takvim sayfalarının ortak iskeleti. Veri TEK ağ turunda
-// gelir (rpc_takvim); görünüm, sütun, arama ve sıralama tarayıcıda değişir.
-export default async function TakvimSayfasi({ taraf, yol, baslik, aciklama, arama }: Props) {
+// BORÇLAR — Konsinye ve Peşin tarafı TEK tabloda. Süzgeç (taraf, kategori, ay) adres
+// çubuğundadır. Veri TEK ağ turunda gelir (rpc_takvim; p_side NULL = iki taraf); görünüm,
+// sütun, arama ve sıralama tarayıcıda değişir. Kalemler ve gecikme dökümü istek üzerine
+// ayrıca istenir (BorcAyrintisi).
+export default async function TakvimSayfasi({ arama }: { arama: Arama }) {
   const session = await requireUser()
   const staff = isStaffRole(session.role)
   const supabase = await createServerSupabase()
   const bugun = todayISO()
   const buAy = monthOf(bugun)
-  const ay = /^\d{4}-(0[1-9]|1[0-2])$/.test(arama.ay ?? '') ? arama.ay! : buAy
-  const kategori = /^[A-Z][A-Z0-9_]{1,29}$/.test(arama.kategori ?? '') ? arama.kategori! : null
+  const suzgec = borclarSuzgeciOku(arama)
+  const { taraf, kategori } = suzgec
+  const ay = suzgec.ay ?? buAy
 
   let veri: TakvimVerisi
   try {
     veri = await takvim(supabase, taraf, ay, kategori, bugun)
   } catch (e) {
-    // 0006 henüz uygulanmamışsa (fonksiyon yok) kurulum uyarısı gösterilir
-    if (isMissingRelationError(e) || (/rpc_takvim/.test(String(e)) && /Could not find|does not exist|PGRST202/.test(String(e)))) {
+    // Göç eksikse kurulum uyarısı: fonksiyon hiç yok (0006) ya da iki tarafı birlikte
+    // veremeyen 0012 öncesi sürümü ("geçersiz taraf" — sayfa geçersiz taraf göndermez).
+    const ileti = String(e)
+    if (isMissingRelationError(e) || (/rpc_takvim/.test(ileti) && /Could not find|does not exist|PGRST202|geçersiz taraf/.test(ileti))) {
       return <MigrationNeeded />
     }
     throw e
   }
+  // 0012 öncesi fonksiyon taraf verilince yanıt verir ama yeni anahtarları taşımaz
+  if (veri.kategoriler_tum === undefined) return <MigrationNeeded />
+
   const o = veri.ozet
   const ao = veri.ay_ozet
   const etiket = (kod: string) => kategoriEtiketi(veri.kategori_meta, kod)
   const ayAdi = trMonth(ay)
+  const ayinAraligi = ayAraligi(ay)
+  const kategoriler = kategori ? [kategori] : null
+  /** süzgecin okunur adı; süzgeç yoksa boş */
+  const kapsamAdi = [taraf ? `${TARAF_ADI[taraf]} tarafı` : '', kategori ? etiket(kategori) : ''].filter(Boolean).join(' · ')
 
-  const ogeler: OzetOgesi[] =
-    taraf === 'VADELI'
-      ? [
-          { baslik: `${ayAdi} vadesi gelen`, deger: eur(ao?.borc ?? 0), alt: `${eur(ao?.odeme ?? 0)} ödendi` },
-          {
-            baslik: `${ayAdi} kalan`,
-            deger: eur(ao?.kalan ?? 0),
-            ton: (ao?.gecikmis ?? 0) > 0 ? 'kirmizi' : 'normal',
-            alt: (ao?.gecikmis ?? 0) > 0 ? `${eur(ao!.gecikmis)} vadesi geçti` : 'vadesi geçen yok',
-          },
-          { baslik: 'Gecikmiş (bugün itibarıyla)', deger: eur(o?.gecikmis ?? 0), ton: (o?.gecikmis ?? 0) > 0 ? 'kirmizi' : 'normal', alt: 'tüm aylar' },
-          { baslik: '7 gün içinde vadesi gelen', deger: eur(o?.yakin_7 ?? 0), ton: (o?.yakin_7 ?? 0) > 0 ? 'amber' : 'normal', alt: 'bugün dahil' },
-          { baslik: 'Toplam kalan', deger: eur(o?.toplam_kalan ?? 0), alt: `${eur(o?.toplam_odenen ?? 0)} ödendi` },
-        ]
-      : [
-          { baslik: `${ayAdi} irsaliyeleri`, deger: eur(ao?.borc ?? 0), alt: `${eur(ao?.odeme ?? 0)} ödendi` },
-          { baslik: `${ayAdi} kalan`, deger: eur(ao?.kalan ?? 0), ton: (ao?.kalan ?? 0) > 0 ? 'amber' : 'normal' },
-          { baslik: 'Toplam kalan', deger: eur(o?.toplam_kalan ?? 0), ton: (o?.toplam_kalan ?? 0) > 0 ? 'kirmizi' : 'normal', alt: 'tüm aylar' },
-          { baslik: 'Toplam ödenen', deger: eur(o?.toplam_odenen ?? 0), ton: 'yesil' },
-        ]
+  const dokum = (
+    beklenen: number,
+    ek: { aciklama?: string; taraf?: BorcTarafi; vadeBas?: string | null; vadeSon?: string | null } = {},
+  ): AyrintiIstegi => ({
+    tur: 'gecikme',
+    baslik: 'Gecikmiş borç',
+    aciklama: [ek.taraf ? `${TARAF_ADI[ek.taraf]} tarafı` : taraf ? `${TARAF_ADI[taraf]} tarafı` : '', kategori ? etiket(kategori) : '', ek.aciklama ?? '']
+      .filter(Boolean)
+      .join(' · ') || 'Tüm borçlar',
+    taraf: ek.taraf ?? taraf,
+    kategoriler,
+    firma: null,
+    vadeBas: ek.vadeBas ?? null,
+    vadeSon: ek.vadeSon ?? null,
+    beklenen,
+  })
+
+  // Konsinye / Peşin kırılımı: yalnız iki tarafın da satırı varken (tek tarafta bilgi taşımaz)
+  const taraflar = o?.taraflar ?? {}
+  const ikiTaraf = !!taraflar.VADELI && !!taraflar.PESIN
+  const kirilim = (
+    alan: keyof TakvimTarafOzeti,
+    toplam: number,
+    tiklanir?: { aciklama?: string; vadeBas?: string | null; vadeSon?: string | null },
+  ): ReactNode => {
+    if (!ikiTaraf || toplam === 0) return undefined
+    // Her taraf ayrı bir öğedir (OzetSeridi bunları sarılabilir bir satıra dizer): dar ekranda
+    // "Peşin …" alt satıra iner, tutarın kendisi bölünmez. Tek parça yazılırsa kart taşar.
+    return TARAFLAR.map((t) => {
+      const v = taraflar[t]?.[alan] ?? 0
+      return (
+        <span key={t}>
+          {TARAF_ADI[t]}{' '}
+          {tiklanir && v > 0 ? (
+            <GecikmisDugmesi istek={dokum(v, { ...tiklanir, taraf: t })} className="whitespace-nowrap tabular-nums">
+              {eur(v)}
+            </GecikmisDugmesi>
+          ) : (
+            <span className="whitespace-nowrap tabular-nums">{eur(v)}</span>
+          )}
+        </span>
+      )
+    })
+  }
+
+  const gecikmis = o?.gecikmis ?? 0
+  const ayGecikmis = ao?.gecikmis ?? 0
+  const ogeler: OzetOgesi[] = [
+    { baslik: `${ayAdi} vadesi gelen`, deger: eur(ao?.borc ?? 0), alt: `${eur(ao?.odeme ?? 0)} ödendi` },
+    {
+      baslik: `${ayAdi} kalan`,
+      deger: eur(ao?.kalan ?? 0),
+      ton: ayGecikmis > 0 ? 'kirmizi' : 'normal',
+      alt:
+        ayGecikmis > 0 ? (
+          <GecikmisDugmesi istek={dokum(ayGecikmis, { aciklama: `vadesi ${ayAdi}`, vadeBas: ayinAraligi.bas, vadeSon: ayinAraligi.son })} className="text-left tabular-nums">
+            {eur(ayGecikmis)} vadesi geçti
+          </GecikmisDugmesi>
+        ) : (
+          'vadesi geçen yok'
+        ),
+    },
+    {
+      baslik: 'Gecikmiş (bugün itibarıyla)',
+      deger: gecikmis > 0 ? <GecikmisDugmesi istek={dokum(gecikmis)}>{eur(gecikmis)}</GecikmisDugmesi> : eur(0),
+      ton: gecikmis > 0 ? 'kirmizi' : 'normal',
+      alt: 'tüm aylar',
+      kirilim: kirilim('gecikmis', gecikmis, {}),
+    },
+    {
+      baslik: '7 gün içinde vadesi gelen',
+      deger: eur(o?.yakin_7 ?? 0),
+      ton: (o?.yakin_7 ?? 0) > 0 ? 'amber' : 'normal',
+      alt: 'bugün dahil',
+      kirilim: kirilim('yakin_7', o?.yakin_7 ?? 0),
+    },
+    {
+      baslik: 'Toplam kalan',
+      deger: eur(o?.toplam_kalan ?? 0),
+      alt: `${eur(o?.toplam_odenen ?? 0)} ödendi`,
+      kirilim: kirilim('kalan', o?.toplam_kalan ?? 0),
+    },
+  ]
+
+  // Yaşlandırma: beş dilimin toplamı = toplam kalan. Gecikmiş dilimler dökümü açar.
+  const dilim = (baslik: string, alan: YasDilimi, ton: 'amber' | 'kirmizi'): OzetOgesi => {
+    const v = o?.[alan] ?? 0
+    const aralik = yasAraligi(alan, bugun)
+    const tiklama = { aciklama: `${baslik.toLocaleLowerCase('tr')} gecikmiş`, vadeBas: aralik.bas, vadeSon: aralik.son }
+    return {
+      baslik,
+      deger: v > 0 ? <GecikmisDugmesi istek={dokum(v, tiklama)}>{eur(v)}</GecikmisDugmesi> : eur(0),
+      ton: v > 0 ? ton : 'normal',
+      kirilim: kirilim(alan, v, tiklama),
+    }
+  }
+  const yaslandirma: OzetOgesi[] = [
+    { baslik: 'Vadesi gelmemiş', deger: eur(o?.yas_gelmemis ?? 0), kirilim: kirilim('yas_gelmemis', o?.yas_gelmemis ?? 0) },
+    dilim('1-30 gün', 'yas_1_30', 'amber'),
+    dilim('31-60 gün', 'yas_31_60', 'amber'),
+    dilim('61-90 gün', 'yas_61_90', 'amber'),
+    dilim('90+ gün', 'yas_90p', 'kirmizi'),
+  ]
 
   return (
-    <div>
+    <BorcAyrintisiSaglayici bugun={bugun} meta={veri.kategori_meta}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex flex-wrap items-center gap-2 text-lg font-bold text-slate-900">
-            {baslik}
-            {kategori && (
-              <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-700">yalnız {etiket(kategori)}</span>
-            )}
+            Borçlar
+            {kapsamAdi && <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-700">yalnız {kapsamAdi}</span>}
           </h1>
-          <p className="mt-1 text-sm text-slate-500">{aciklama}</p>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
+            Vade takvimi: her firmanın bu aydaki vadeleri, ödenen ve kalan tutarları — Konsinye ve Peşin birlikte. Renkler bugüne göredir. Kalemler için bir
+            haftaya, ay ay döküm için altı çizili gecikmiş rakamına tıklayın.
+          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {taraf === 'VADELI' && (
-            <IndirDugmesi
-              url="/api/export/vadeli-bakiyeler"
-              yedekAd={`vadeli_bakiyeler_${bugun}.xlsx`}
-              title="Vadeli Bakiyeler tablosu — bütün aylar; renkli, formüllü Excel dosyası"
-            >
-              Vadeli Bakiyeler
-            </IndirDugmesi>
-          )}
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          <IndirDugmesi
+            url="/api/export/vadeli-bakiyeler"
+            yedekAd={`vadeli_bakiyeler_${bugun}.xlsx`}
+            title="Vadeli Bakiyeler tablosu — bütün aylar; renkli, formüllü Excel dosyası"
+          >
+            Vadeli Bakiyeler
+          </IndirDugmesi>
           {staff && (
             <IndirDugmesi
               url="/api/export/borclar"
@@ -99,33 +188,12 @@ export default async function TakvimSayfasi({ taraf, yol, baslik, aciklama, aram
               Borç Raporu
             </IndirDugmesi>
           )}
-          <AySecici yol={yol} ay={ay} buAy={buAy} aylar={veri.aylar} kategori={kategori} />
+          <AySecici ay={ay} buAy={buAy} aylar={veri.aylar} taraf={taraf} kategori={kategori} />
         </div>
       </div>
 
       <OzetSeridi ogeler={ogeler} />
-
-      {taraf === 'PESIN' &&
-        (o?.yas_gelmemis !== undefined && o?.yas_1_30 !== undefined ? (
-          // 0008: vadesi gelmemiş tutar ayrı dilimde; beş dilimin toplamı = toplam kalan
-          <div className="mt-3">
-            <p className="text-xs font-medium text-slate-500">Yaşlandırma — bugüne göre gecikme günü</p>
-            <div className="mt-1.5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-              <StatCard title="Vadesi Gelmemiş" value={eur(o.yas_gelmemis)} sub="bugün ve sonrası" />
-              <StatCard title="1-30 Gün" value={eur(o.yas_1_30)} tone={o.yas_1_30 > 0 ? 'amber' : 'default'} />
-              <StatCard title="31-60 Gün" value={eur(o.yas_31_60)} tone={o.yas_31_60 > 0 ? 'amber' : 'default'} />
-              <StatCard title="61-90 Gün" value={eur(o.yas_61_90)} tone={o.yas_61_90 > 0 ? 'amber' : 'default'} />
-              <StatCard title="90+ Gün" value={eur(o.yas_90p)} tone={o.yas_90p > 0 ? 'red' : 'default'} />
-            </div>
-          </div>
-        ) : (
-          <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard title="0-30 Gün" value={eur(o?.yas_0_30 ?? 0)} />
-            <StatCard title="31-60 Gün" value={eur(o?.yas_31_60 ?? 0)} tone={(o?.yas_31_60 ?? 0) > 0 ? 'amber' : 'default'} />
-            <StatCard title="61-90 Gün" value={eur(o?.yas_61_90 ?? 0)} tone={(o?.yas_61_90 ?? 0) > 0 ? 'amber' : 'default'} />
-            <StatCard title="90+ Gün" value={eur(o?.yas_90p ?? 0)} tone={(o?.yas_90p ?? 0) > 0 ? 'red' : 'default'} />
-          </div>
-        ))}
+      <OzetSeridi ogeler={yaslandirma} sik etiket="Yaşlandırma — kalan borcun bugüne göre gecikme günü" />
 
       {(o?.tarihsiz_adet ?? 0) > 0 && (
         <p className="mt-3 text-sm text-amber-700">
@@ -138,18 +206,11 @@ export default async function TakvimSayfasi({ taraf, yol, baslik, aciklama, aram
         </p>
       )}
 
-      <KategoriSuzgeci yol={yol} ay={ay} kategoriler={veri.kategoriler} secili={kategori} etiket={etiket} meta={veri.kategori_meta} />
+      <KategoriSuzgeci ay={ay} kategoriler={veri.kategoriler_tum} seciliTaraf={taraf} seciliKategori={kategori} etiket={etiket} meta={veri.kategori_meta} />
 
       <div className="mt-4">
-        <VadeTakvimi
-          firmalar={veri.firmalar}
-          ay={ay}
-          bugun={bugun}
-          taraf={taraf}
-          varsayilanSutun={taraf === 'PESIN' ? 'hafta' : 'gun'}
-          sorumluSuzgeci={staff}
-        />
+        <VadeTakvimi firmalar={veri.firmalar} ay={ay} bugun={bugun} taraf={taraf} kategori={kategori} kapsamAdi={kapsamAdi} sorumluSuzgeci={staff} />
       </div>
-    </div>
+    </BorcAyrintisiSaglayici>
   )
 }

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { ArrowRight, TriangleAlert } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import Modal from '@/components/ui/Modal'
+import { TARAF_ADI } from '@/lib/borclar/adres'
 import { eur } from '@/lib/format'
 import { postJson } from '@/lib/istek'
 import { DAVRANISLAR, davranisOf, type DavranisAnahtari, type KategoriMeta } from '@/lib/kategoriMeta'
@@ -23,14 +24,14 @@ function sonuclar(eski: DavranisAnahtari, yeni: DavranisAnahtari, e: Etki): stri
   const n = e.irsaliye.toLocaleString('tr-TR')
   const satirlar: string[] = []
   if (yeni === 'YOK') {
-    satirlar.push(`${n} irsaliyenin borcu hesaptan çıkar${e.acik > 0 ? ` (bugün açık: ${eur(e.acik)})` : ''}; ${DAVRANISLAR[eski].sayfa ?? 'sayfa'}ndan kalkar.`)
+    satirlar.push(`${n} irsaliyenin borcu hesaptan çıkar${e.acik > 0 ? ` (bugün açık: ${eur(e.acik)})` : ''}; Borçlar sayfasından kalkar.`)
     satirlar.push('Bu irsaliyelere dağıtılmış ödemeler serbest kalır ve firmanın diğer borçlarına dağıtılır.')
     satirlar.push('Otomatik taksitleri silinir' + (e.elle_taksitli > 0 ? `; elle girilmiş taksitler (${e.elle_taksitli} irsaliye) saklanır ama sayılmaz.` : '.'))
   } else if (eski === 'YOK') {
-    satirlar.push(`${n} irsaliye borç hesabına girer ve ${DAVRANISLAR[yeni].sayfa} içinde görünür.`)
+    satirlar.push(`${n} irsaliye borç hesabına girer ve Borçlar sayfasında ${TARAF_ADI[yeni]} tarafında görünür.`)
     satirlar.push('Taksitleri ödeme planlarından (yoksa irsaliye tarihinden) kurulur; firmaların ödemeleri bunlara da dağıtılır.')
   } else {
-    satirlar.push(`${n} irsaliye ${DAVRANISLAR[eski].sayfa}ndan ${DAVRANISLAR[yeni].sayfa}na geçer.`)
+    satirlar.push(`${n} irsaliye Borçlar sayfasında ${TARAF_ADI[eski]} tarafından ${TARAF_ADI[yeni]} tarafına geçer.`)
     satirlar.push(
       yeni === 'PESIN'
         ? 'Ödemeler artık önce bunları kapatır (en eskiden); vadeli borçlar sonra kapanır.'

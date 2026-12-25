@@ -1,21 +1,12 @@
-import KonsinyeSekmeleri from '@/components/bakiye/KonsinyeSekmeleri'
-import TakvimSayfasi from '@/components/takvim/TakvimSayfasi'
+import { redirect } from 'next/navigation'
+import { requireUser } from '@/lib/auth'
+import { eskiAdresHedefi, type Arama } from '@/lib/borclar/adres'
 
 export const dynamic = 'force-dynamic'
 
-export default async function KonsinyePage({ searchParams }: { searchParams: Promise<{ ay?: string; kategori?: string }> }) {
-  return (
-    <>
-      <KonsinyeSekmeleri aktif="takvim" />
-      <div className="mt-4">
-        <TakvimSayfasi
-          taraf="VADELI"
-          yol="/konsinye"
-          baslik="Konsinye / Konsinye Peşin"
-          aciklama="Vade takvimi: her firmanın bu aydaki vadeleri, ödenen ve kalan tutarları. Renkler bugüne göredir."
-          arama={await searchParams}
-        />
-      </div>
-    </>
-  )
+// ESKİ ADRES: Konsinye sayfası Borçlar'a taşındı. Yer imleri çalışmaya devam eder:
+// /konsinye?ay=2026-06 → /borclar?taraf=VADELI&ay=2026-06 (bütün sorgu parametreleri korunur).
+export default async function KonsinyePage({ searchParams }: { searchParams: Promise<Arama> }) {
+  await requireUser()
+  redirect(eskiAdresHedefi('/konsinye', await searchParams))
 }

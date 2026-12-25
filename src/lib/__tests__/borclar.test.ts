@@ -1,0 +1,372 @@
+import { describe, expect, it } from 'vitest'
+import {
+  ESKI_SUTUN_ANAHTARLARI,
+  SUTUN_ANAHTARI,
+  borclarAdresi,
+  borclarSuzgeciOku,
+  eskiAdresHedefi,
+  sutunTercihi,
+  tarafMi,
+  type Arama,
+} from '@/lib/borclar/adres'
+import {
+  aralikKesisimi,
+  ayinVadeAraligi,
+  gecikmeDokumuKur,
+  gecikmeGunu,
+  gecikmeMetni,
+  kalemDurumu,
+  kalemToplami,
+  kapsamSorgusu,
+  yasAraligi,
+  type DokumKapsami,
+  type GecikmeVerisi,
+  type TaksitKalemi,
+} from '@/lib/borclar/gecikmeDokumu'
+import { kapsamOku } from '@/lib/borclar/istek'
+import { gunEkle, gunFarki } from '@/lib/takvim'
+
+// Borçlar sayfasının saf parçaları: adres ↔ süzgeç, eski adresler, sütun tercihi,
+// gecikme dökümü modeli ve uç girdisinin doğrulaması. (Veritabanı tarafı: takvim.int.test.ts)
+
+/** Uygulama içi adresin sorgusu → sayfanın aldığı searchParams biçimi */
+function aramaOf(adres: string): Arama {
+  const q = new URL(adres, 'http://x.test').searchParams
+  const out: Record<string, string | string[]> = {}
+  for (const ad of new Set(q.keys())) {
+    const hepsi = q.getAll(ad)
+    out[ad] = hepsi.length > 1 ? hepsi : hepsi[0]
+  }
+  return out
+}
+
+describe('adres ↔ süzgeç', () => {
+  it('süzgeç adresten okunur; tanınmayan değer yok sayılır (sayfa "Tümü" ile açılır)', () => {
+    expect(borclarSuzgeciOku({})).toEqual({ taraf: null, kategori: null, ay: null })
+    expect(borclarSuzgeciOku({ taraf: 'VADELI', kategori: 'KONSINYE_PESIN', ay: '2026-06' })).toEqual({
+      taraf: 'VADELI',
+      kategori: 'KONSINYE_PESIN',
+      ay: '2026-06',
+    })
+    expect(borclarSuzgeciOku({ taraf: 'vadeli', kategori: 'konsinye', ay: '2026-13' })).toEqual({ taraf: null, kategori: null, ay: null })
+    expect(borclarSuzgeciOku({ taraf: 'HEPSI', kategori: "X'; drop table firms;--", ay: '2026-6' })).toEqual({ taraf: null, kategori: null, ay: null })
+    // aynı parametre iki kez yazılmışsa ilki geçerlidir
+    expect(borclarSuzgeciOku({ taraf: ['PESIN', 'VADELI'], ay: ['2026-01', '2026-02'] })).toEqual({ taraf: 'PESIN', kategori: null, ay: '2026-01' })
+    expect(tarafMi('PESIN')).toBe(true)
+    expect(tarafMi('pesin')).toBe(false)
+    expect(tarafMi(null)).toBe(false)
+  })
+
+  it('adres yalnız dolu süzgeçleri taşır; sıra sabittir', () => {
+    expect(borclarAdresi()).toBe('/borclar')
+    expect(borclarAdresi({ ay: null, taraf: null, kategori: null })).toBe('/borclar')
+    expect(borclarAdresi({ kategori: 'KONSINYE', ay: '2026-06', taraf: 'VADELI' })).toBe('/borclar?ay=2026-06&taraf=VADELI&kategori=KONSINYE')
+    expect(borclarAdresi({ taraf: 'PESIN' })).toBe('/borclar?taraf=PESIN')
+    expect(borclarAdresi({ ay: '2026-06' }, '/borclar/bakiye')).toBe('/borclar/bakiye?ay=2026-06')
+  })
+
+  it('gidiş-dönüş: adresten okunan süzgeç aynı adresi verir', () => {
+    for (const s of [
+      { taraf: null, kategori: null, ay: null },
+      { taraf: 'VADELI' as const, kategori: null, ay: '2026-06' },
+      { taraf: null, kategori: 'PESIN', ay: '2027-01' },
+      { taraf: 'PESIN' as const, kategori: 'PESIN', ay: null },
+    ]) {
+      expect(borclarSuzgeciOku(aramaOf(borclarAdresi(s)))).toEqual(s)
+    }
+  })
+
+  it('adres uygulama İÇİ adrestir: önek taşımaz (çatı ekler)', () => {
+    expect(borclarAdresi({ ay: '2026-06' }).startsWith('/borclar')).toBe(true)
+    expect(eskiAdresHedefi('/konsinye').startsWith('/borclar')).toBe(true)
+  })
+})
+
+describe('eski adresler (yer imleri)', () => {
+  it('Konsinye ve Peşin sayfaları Borçlar\'a, tarafı seçili olarak gider', () => {
+    expect(eskiAdresHedefi('/konsinye')).toBe('/borclar?taraf=VADELI')
+    expect(eskiAdresHedefi('/pesin')).toBe('/borclar?taraf=PESIN')
+    expect(eskiAdresHedefi('/konsinye/bakiye')).toBe('/borclar/bakiye')
+  })
+
+  it('ay ve kategori korunur; yeni sayfa süzgeci seçili açar', () => {
+    const hedef = eskiAdresHedefi('/konsinye', { ay: '2026-06', kategori: 'KONSINYE_PESIN' })
+    expect(hedef).toBe('/borclar?taraf=VADELI&ay=2026-06&kategori=KONSINYE_PESIN')
+    expect(borclarSuzgeciOku(aramaOf(hedef))).toEqual({ taraf: 'VADELI', kategori: 'KONSINYE_PESIN', ay: '2026-06' })
+    expect(borclarSuzgeciOku(aramaOf(eskiAdresHedefi('/pesin', { ay: '2026-03' })))).toEqual({ taraf: 'PESIN', kategori: null, ay: '2026-03' })
+  })
+
+  it('taraf eski sayfanın tarafıdır (adreste başka bir taraf yazsa da); tanınmayan parametreler de taşınır', () => {
+    expect(eskiAdresHedefi('/pesin', { taraf: 'VADELI', ay: '2026-06' })).toBe('/borclar?taraf=PESIN&ay=2026-06')
+    expect(eskiAdresHedefi('/konsinye', { baska: ['1', '2'], bos: undefined })).toBe('/borclar?taraf=VADELI&baska=1&baska=2')
+    expect(eskiAdresHedefi('/konsinye/bakiye', { taraf: 'PESIN' })).toBe('/borclar/bakiye?taraf=PESIN')
+  })
+
+  it('parametre değerleri kaçışlanır: hedef her zaman Borçlar\'ın içinde kalır', () => {
+    const hedef = eskiAdresHedefi('/konsinye', { ay: '2026-06&taraf=PESIN', kategori: '//kotu.example/?x=#y' })
+    expect(hedef.startsWith('/borclar?taraf=VADELI&')).toBe(true)
+    const q = new URL(hedef, 'http://x.test')
+    expect(q.pathname).toBe('/borclar')
+    expect(q.hash).toBe('')
+    expect(q.searchParams.getAll('taraf')).toEqual(['VADELI'])
+    expect(q.searchParams.get('ay')).toBe('2026-06&taraf=PESIN')
+    // okunamayan değerler sayfada yok sayılır
+    expect(borclarSuzgeciOku(aramaOf(hedef))).toEqual({ taraf: 'VADELI', kategori: null, ay: null })
+  })
+})
+
+describe('sütun tercihi (Gün | Hafta) — tek anahtar', () => {
+  it('yeni anahtar varsa o geçerlidir', () => {
+    expect(sutunTercihi({ yeni: 'gun', vadeli: 'hafta', pesin: 'hafta' })).toEqual({ deger: 'gun', tasindi: false })
+    expect(sutunTercihi({ yeni: 'hafta', vadeli: 'gun', pesin: null })).toEqual({ deger: 'hafta', tasindi: false })
+  })
+  it('eski anahtarlardaki elle seçim taşınır: önce Konsinye\'ninki', () => {
+    expect(sutunTercihi({ yeni: null, vadeli: 'gun', pesin: 'hafta' })).toEqual({ deger: 'gun', tasindi: true })
+    expect(sutunTercihi({ yeni: null, vadeli: null, pesin: 'gun' })).toEqual({ deger: 'gun', tasindi: true })
+    expect(sutunTercihi({ yeni: 'bozuk', vadeli: 'hafta', pesin: null })).toEqual({ deger: 'hafta', tasindi: true })
+  })
+  it('kayıt yoksa ya da bozuksa varsayılan kullanılır (Hafta)', () => {
+    expect(sutunTercihi({ yeni: null, vadeli: null, pesin: null })).toEqual({ deger: null, tasindi: false })
+    expect(sutunTercihi({ yeni: '', vadeli: 'ay', pesin: 'GUN' })).toEqual({ deger: null, tasindi: false })
+  })
+  it('anahtar adları', () => {
+    expect(SUTUN_ANAHTARI).toBe('takvim.sutun')
+    expect(ESKI_SUTUN_ANAHTARLARI).toEqual(['takvim.sutun.VADELI', 'takvim.sutun.PESIN'])
+  })
+})
+
+// ---------------------------------------------------------------------------
+const BUGUN = '2026-06-15'
+const F1 = '00000000-0000-0000-0000-000000000001'
+const F2 = '00000000-0000-0000-0000-000000000002'
+const F3 = '00000000-0000-0000-0000-000000000003'
+
+const kapsam = (p: Partial<DokumKapsami> = {}): DokumKapsami => ({ bugun: BUGUN, taraf: null, kategoriler: null, firmId: null, vadeBas: null, vadeSon: null, ...p })
+
+describe('kapsam sorgusu ve uç girdisi', () => {
+  it('sorgu yalnız dolu alanları taşır; uç aynı kapsamı geri okur', () => {
+    expect(kapsamSorgusu(kapsam())).toBe('bugun=2026-06-15')
+    const dolu = kapsam({ taraf: 'VADELI', kategoriler: ['KONSINYE', 'KONSINYE_PESIN'], firmId: F1, vadeBas: '2026-05-01', vadeSon: '2026-05-31' })
+    expect(kapsamSorgusu(dolu, { yalnizGecikmis: true })).toBe(
+      `bugun=2026-06-15&taraf=VADELI&kategori=KONSINYE&kategori=KONSINYE_PESIN&firma=${F1}&vadeBas=2026-05-01&vadeSon=2026-05-31&gecikmis=1`,
+    )
+    expect(kapsamOku(new URLSearchParams(kapsamSorgusu(dolu, { yalnizGecikmis: true })))).toEqual({ ...dolu, yalnizGecikmis: true })
+    expect(kapsamOku(new URLSearchParams(kapsamSorgusu(kapsam())))).toEqual({ ...kapsam(), yalnizGecikmis: false })
+  })
+
+  it('firma kimliği küçük harfe çevrilir; yinelenen kategori tekilleşir; gecikmis=0 kapalıdır', () => {
+    const k = kapsamOku(new URLSearchParams(`bugun=${BUGUN}&firma=ABCDEF01-2345-6789-ABCD-EF0123456789&kategori=PESIN&kategori=PESIN&gecikmis=0`))
+    expect(k).toEqual({ ...kapsam({ firmId: 'abcdef01-2345-6789-abcd-ef0123456789', kategoriler: ['PESIN'] }), yalnizGecikmis: false })
+  })
+
+  it('geçersiz her değer isteği reddeder (sessizce "tümü"ne düşmez)', () => {
+    const red = (sorgu: string) => expect(kapsamOku(new URLSearchParams(sorgu)), sorgu).toBeNull()
+    red('') // bugün zorunlu
+    red('bugun=15.06.2026')
+    red('bugun=2026-02-30') // takvimde olmayan gün
+    red('bugun=2026-06-15&bugun=2026-06-16')
+    red(`bugun=${BUGUN}&taraf=HEPSI`)
+    red(`bugun=${BUGUN}&taraf=VADELI&taraf=PESIN`)
+    red(`bugun=${BUGUN}&firma=1`)
+    red(`bugun=${BUGUN}&firma=${F1}&firma=${F2}`)
+    red(`bugun=${BUGUN}&firma=${F1}%27--`)
+    red(`bugun=${BUGUN}&kategori=konsinye`)
+    red(`bugun=${BUGUN}&kategori=`)
+    red(`bugun=${BUGUN}&kategori=${'A'.repeat(31)}`)
+    red(`bugun=${BUGUN}&${Array.from({ length: 41 }, (_, i) => `kategori=K${i}`).join('&')}`)
+    red(`bugun=${BUGUN}&vadeBas=2026-06-10&vadeSon=2026-06-01`) // ters aralık
+    red(`bugun=${BUGUN}&vadeBas=2026-6-1`)
+    red(`bugun=${BUGUN}&gecikmis=evet`)
+    red(`bugun=${BUGUN}&sinir=100000`) // tanınmayan parametre
+    red(`bugun=${BUGUN}&p_side=VADELI`)
+  })
+
+  it('en çok 40 kategori kabul edilir; tek günlük aralık geçerlidir', () => {
+    const cok = Array.from({ length: 40 }, (_, i) => `kategori=K${i}`).join('&')
+    expect(kapsamOku(new URLSearchParams(`bugun=${BUGUN}&${cok}`))?.kategoriler).toHaveLength(40)
+    expect(kapsamOku(new URLSearchParams(`bugun=${BUGUN}&vadeBas=2026-06-01&vadeSon=2026-06-01`))).not.toBeNull()
+  })
+})
+
+describe('vade aralıkları', () => {
+  it('kesişim: null sınırsızdır; ayrık aralıkların kesişimi yoktur', () => {
+    expect(aralikKesisimi({ bas: null, son: null }, { bas: '2026-05-01', son: '2026-05-31' })).toEqual({ bas: '2026-05-01', son: '2026-05-31' })
+    expect(aralikKesisimi({ bas: '2026-05-10', son: null }, { bas: '2026-05-01', son: '2026-05-31' })).toEqual({ bas: '2026-05-10', son: '2026-05-31' })
+    expect(aralikKesisimi({ bas: null, son: '2026-05-20' }, { bas: '2026-05-01', son: '2026-05-31' })).toEqual({ bas: '2026-05-01', son: '2026-05-20' })
+    expect(aralikKesisimi({ bas: '2026-06-01', son: null }, { bas: '2026-05-01', son: '2026-05-31' })).toBeNull()
+    expect(aralikKesisimi({ bas: null, son: null }, { bas: null, son: null })).toEqual({ bas: null, son: null })
+  })
+
+  it('yaşlandırma dilimleri bitişiktir, örtüşmez ve dün ile başlar', () => {
+    const d1 = yasAraligi('yas_1_30', BUGUN)
+    const d2 = yasAraligi('yas_31_60', BUGUN)
+    const d3 = yasAraligi('yas_61_90', BUGUN)
+    const d4 = yasAraligi('yas_90p', BUGUN)
+    expect(d1).toEqual({ bas: '2026-05-16', son: '2026-06-14' })
+    expect(d2).toEqual({ bas: '2026-04-16', son: '2026-05-15' })
+    expect(d3).toEqual({ bas: '2026-03-17', son: '2026-04-15' })
+    expect(d4).toEqual({ bas: null, son: '2026-03-16' })
+    // gecikme günü sınırları: 1..30, 31..60, 61..90, 91+
+    expect([gunFarki(d1.son, BUGUN), gunFarki(d1.bas!, BUGUN)]).toEqual([1, 30])
+    expect([gunFarki(d2.son, BUGUN), gunFarki(d2.bas!, BUGUN)]).toEqual([31, 60])
+    expect([gunFarki(d3.son, BUGUN), gunFarki(d3.bas!, BUGUN)]).toEqual([61, 90])
+    expect(gunFarki(d4.son, BUGUN)).toBe(91)
+    expect(gunEkle(d2.son, 1)).toBe(d1.bas)
+    expect(gunEkle(d3.son, 1)).toBe(d2.bas)
+    expect(gunEkle(d4.son, 1)).toBe(d3.bas)
+  })
+
+  it('ay satırının kalem aralığı = ay ∩ dökümün aralığı', () => {
+    expect(ayinVadeAraligi('2026-05', { vadeBas: null, vadeSon: null })).toEqual({ bas: '2026-05-01', son: '2026-05-31' })
+    expect(ayinVadeAraligi('2026-05', { vadeBas: '2026-05-16', vadeSon: '2026-06-14' })).toEqual({ bas: '2026-05-16', son: '2026-05-31' })
+    expect(ayinVadeAraligi('2026-06', { vadeBas: '2026-05-16', vadeSon: '2026-06-14' })).toEqual({ bas: '2026-06-01', son: '2026-06-14' })
+    expect(ayinVadeAraligi('2026-02', { vadeBas: null, vadeSon: '2026-02-10' })).toEqual({ bas: '2026-02-01', son: '2026-02-10' })
+  })
+})
+
+describe('gecikme dökümü: ay → firma ağacı', () => {
+  const veri: GecikmeVerisi = {
+    run_id: 'r1',
+    toplam: 100_00 + 250_00 + 40_00 + 75_00 + 300_00 + 10_00,
+    adet: 9,
+    firmalar: [
+      { id: F1, kod: '34 T01', ad: 'ÖRNEK BİR', sorumlu: 'PAZ' },
+      { id: F2, kod: '34 T02', ad: 'ÖRNEK İKİ', sorumlu: null },
+      { id: F3, kod: '34 T03', ad: 'ÖRNEK ÜÇ', sorumlu: 'DIGER' },
+    ],
+    satirlar: [
+      [0, '2026-03', 'VADELI', 100_00, 1, '2026-03-05'],
+      [1, '2026-03', 'VADELI', 250_00, 2, '2026-03-02'],
+      [1, '2026-03', 'PESIN', 40_00, 1, '2026-03-20'],
+      [0, '2026-05', 'PESIN', 75_00, 1, '2026-05-11'],
+      [2, '2026-05', 'VADELI', 300_00, 3, '2026-05-05'],
+      [0, '2026-05', 'VADELI', 10_00, 1, '2026-05-05'],
+    ],
+  }
+
+  it('aylar eskiden yeniye; ay içinde firmalar tutara göre çoktan aza; toplamlar tutar', () => {
+    const d = gecikmeDokumuKur(veri)
+    expect(d.aylar.map((a) => a.ay)).toEqual(['2026-03', '2026-05'])
+    expect(d.aylar[0].firmalar.map((f) => [f.kod, f.tutar])).toEqual([
+      ['34 T02', 290_00],
+      ['34 T01', 100_00],
+    ])
+    expect(d.aylar[1].firmalar.map((f) => [f.kod, f.tutar])).toEqual([
+      ['34 T03', 300_00],
+      ['34 T01', 85_00],
+    ])
+    expect(d.tutar).toBe(veri.toplam)
+    expect(d.adet).toBe(veri.adet)
+    expect(d.firmaSayisi).toBe(3)
+    expect(d.enEski).toBe('2026-03-02')
+    // her düzeyde: toplam = alt satırların toplamı = Konsinye + Peşin
+    expect(d.aylar.reduce((s, a) => s + a.tutar, 0)).toBe(d.tutar)
+    expect(d.vadeli + d.pesin).toBe(d.tutar)
+    for (const a of d.aylar) {
+      expect(a.firmalar.reduce((s, f) => s + f.tutar, 0)).toBe(a.tutar)
+      expect(a.firmalar.reduce((s, f) => s + f.adet, 0)).toBe(a.adet)
+      expect(a.vadeli + a.pesin).toBe(a.tutar)
+      for (const f of a.firmalar) expect(f.vadeli + f.pesin).toBe(f.tutar)
+    }
+  })
+
+  it('Konsinye / Peşin ayrımı ve en eski vade her satırda', () => {
+    const d = gecikmeDokumuKur(veri)
+    const mart = d.aylar[0]
+    expect([mart.vadeli, mart.pesin, mart.adet, mart.enEski]).toEqual([350_00, 40_00, 4, '2026-03-02'])
+    const iki = mart.firmalar[0]
+    expect([iki.vadeli, iki.pesin, iki.adet, iki.enEski]).toEqual([250_00, 40_00, 3, '2026-03-02'])
+    const mayis = d.aylar[1]
+    expect([mayis.vadeli, mayis.pesin, mayis.enEski]).toEqual([310_00, 75_00, '2026-05-05'])
+    expect([d.vadeli, d.pesin]).toEqual([660_00, 115_00])
+  })
+
+  it('tablodaki süzgeç (görünen firmalar) dökümde de geçerlidir', () => {
+    const d = gecikmeDokumuKur(veri, new Set([F1]))
+    expect(d.tutar).toBe(100_00 + 75_00 + 10_00)
+    expect(d.firmaSayisi).toBe(1)
+    expect(d.aylar.map((a) => [a.ay, a.tutar, a.firmalar.length])).toEqual([
+      ['2026-03', 100_00, 1],
+      ['2026-05', 85_00, 1],
+    ])
+    // görünen firma yoksa döküm boştur
+    const bos = gecikmeDokumuKur(veri, new Set())
+    expect(bos).toEqual({ aylar: [], tutar: 0, adet: 0, vadeli: 0, pesin: 0, enEski: null, firmaSayisi: 0 })
+    // null / verilmemiş = hepsi
+    expect(gecikmeDokumuKur(veri, null).tutar).toBe(veri.toplam)
+  })
+
+  it('eşit tutarda sıra koda göredir; firma dizisinde olmayan satır sayılmaz', () => {
+    const d = gecikmeDokumuKur({
+      ...veri,
+      satirlar: [
+        [2, '2026-04', 'VADELI', 50_00, 1, '2026-04-05'],
+        [0, '2026-04', 'VADELI', 50_00, 1, '2026-04-06'],
+        [9, '2026-04', 'VADELI', 999_00, 1, '2026-04-01'],
+      ],
+    })
+    expect(d.aylar[0].firmalar.map((f) => f.kod)).toEqual(['34 T01', '34 T03'])
+    expect(d.tutar).toBe(100_00)
+  })
+
+  it('boş veri', () => {
+    expect(gecikmeDokumuKur({ run_id: null, toplam: 0, adet: 0, firmalar: [], satirlar: [] })).toEqual({
+      aylar: [],
+      tutar: 0,
+      adet: 0,
+      vadeli: 0,
+      pesin: 0,
+      enEski: null,
+      firmaSayisi: 0,
+    })
+  })
+})
+
+describe('kalemler', () => {
+  const kalem = (p: Partial<TaksitKalemi>): TaksitKalemi => ({
+    invoice_id: 'i1',
+    seq: 1,
+    fis_no: 'AVI2026000000001',
+    irsaliye_tarihi: '2026-04-01',
+    vade: '2026-06-01',
+    taraf: 'VADELI',
+    kategori: 'KONSINYE',
+    borc: 100_00,
+    odeme: 0,
+    kalan: 100_00,
+    tarihsiz: false,
+    ...p,
+  })
+
+  it('gecikme günü: vadesi dün olan 1 gün; bugün vadeli ve ödenmiş kalem gecikmiş değildir', () => {
+    expect(gecikmeGunu(kalem({ vade: '2026-06-14' }), BUGUN)).toBe(1)
+    expect(gecikmeGunu(kalem({ vade: '2026-03-16' }), BUGUN)).toBe(91)
+    expect(gecikmeGunu(kalem({ vade: BUGUN }), BUGUN)).toBe(0)
+    expect(gecikmeGunu(kalem({ vade: '2026-07-01' }), BUGUN)).toBe(0)
+    expect(gecikmeGunu(kalem({ vade: '2026-01-01', kalan: 0, odeme: 100_00 }), BUGUN)).toBe(0)
+    expect(gecikmeMetni(12)).toBe('12 gün')
+    expect(gecikmeMetni(0)).toBe('')
+  })
+
+  it('durum takvim hücreleriyle aynı sınırlarda: gecikti / 7 gün içinde / ileri / ödendi', () => {
+    expect(kalemDurumu(kalem({ vade: '2026-06-14' }), BUGUN)).toBe('gecikti')
+    expect(kalemDurumu(kalem({ vade: BUGUN }), BUGUN)).toBe('yakin')
+    expect(kalemDurumu(kalem({ vade: '2026-06-21' }), BUGUN)).toBe('yakin')
+    expect(kalemDurumu(kalem({ vade: '2026-06-22' }), BUGUN)).toBe('ileri')
+    expect(kalemDurumu(kalem({ vade: '2026-01-01', kalan: 0 }), BUGUN)).toBe('odendi')
+  })
+
+  it('liste toplamı: gecikmiş yalnız vadesi geçmiş ve kalanı olanlar', () => {
+    const t = kalemToplami(
+      [
+        kalem({ vade: '2026-05-01', borc: 300_00, odeme: 100_00, kalan: 200_00 }),
+        kalem({ vade: '2026-06-01', borc: 50_00, odeme: 50_00, kalan: 0 }),
+        kalem({ vade: BUGUN, borc: 70_00, odeme: 0, kalan: 70_00 }),
+        kalem({ vade: '2026-08-01', borc: 10_01, odeme: 1, kalan: 10_00 }),
+      ],
+      BUGUN,
+    )
+    expect(t).toEqual({ adet: 4, borc: 430_01, odeme: 150_01, kalan: 280_00, gecikmis: 200_00 })
+    expect(kalemToplami([], BUGUN)).toEqual({ adet: 0, borc: 0, odeme: 0, kalan: 0, gecikmis: 0 })
+  })
+})

@@ -25,8 +25,7 @@ interface Baglanti {
 
 const SAYFALAR: Baglanti[] = [
   { href: '/', label: 'Pano' },
-  { href: '/konsinye', label: 'Konsinye' },
-  { href: '/pesin', label: 'Peşin' },
+  { href: '/borclar', label: 'Borçlar' },
   { href: '/firmalar', label: 'Firmalar' },
   { href: '/raporlar', label: 'Raporlar' },
 ]

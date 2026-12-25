@@ -3,6 +3,7 @@ import MigrationNeeded, { isMissingRelationError } from '@/components/MigrationN
 import RecomputeButton from '@/components/RecomputeButton'
 import StatCard from '@/components/StatCard'
 import { isStaffRole, requireUser } from '@/lib/auth'
+import { borclarAdresi } from '@/lib/borclar/adres'
 import { eur, todayISO, trDate, trDateTime } from '@/lib/format'
 import { tetikAdi } from '@/lib/kosuEtiketleri'
 import { panoOzeti, veriTazeligi, type PanoOzeti, type VeriTazeligi } from '@/lib/queries'
@@ -152,7 +153,7 @@ export default async function DashboardPage() {
             return (
               <Link
                 key={k.kod}
-                href={`${k.taraf === 'PESIN' ? '/pesin' : '/konsinye'}?kategori=${encodeURIComponent(k.kod)}`}
+                href={borclarAdresi({ kategori: k.kod })}
                 className={'block rounded-2xl border-l-4 bg-white p-5 shadow-sm hover:bg-slate-50 ' + renk.kenar}
               >
                 <p className="flex items-center gap-2 text-xs font-medium tracking-wide text-slate-500 uppercase">
@@ -174,16 +175,12 @@ export default async function DashboardPage() {
         </div>
       )}
 
-      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Link href="/konsinye" className="rounded-2xl bg-white p-5 shadow-sm hover:bg-blue-50/40">
-          <h2 className="font-semibold text-slate-900">Konsinye / Konsinye Peşin Takvimi →</h2>
-          <p className="mt-1 text-sm text-slate-500">Her vade için Borç · Ödeme · Kalan; gecikmişler ve toplamlar</p>
-        </Link>
-        <Link href="/pesin" className="rounded-2xl bg-white p-5 shadow-sm hover:bg-blue-50/40">
-          <h2 className="font-semibold text-slate-900">Peşin Borç Tablosu →</h2>
-          <p className="mt-1 text-sm text-slate-500">İrsaliye tarihine göre bekleyen peşin ödemeler ve yaşlandırma</p>
-        </Link>
-      </div>
+      <Link href="/borclar" className="mt-6 block rounded-2xl bg-white p-5 shadow-sm hover:bg-blue-50/40">
+        <h2 className="font-semibold text-slate-900">Borçlar →</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Konsinye ve Peşin tek tabloda: her vade için Borç · Ödeme · Kalan, yaşlandırma ve gecikmiş borcun ay ay, kalem kalem dökümü
+        </p>
+      </Link>
     </div>
   )
 }

@@ -1,25 +1,28 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ESKI_SUTUN_ANAHTARLARI, SUTUN_ANAHTARI, sutunTercihi, type BorcTarafi, type SutunTuru } from '@/lib/borclar/adres'
+import { trDate, trMonth } from '@/lib/format'
 import {
   BOS_SUZGEC,
   SIRALAMA_ETIKETLERI,
   ayAraligi,
   firmalariSirala,
   firmalariSuz,
+  gunEkle,
   gunSutunlari,
   haftaSutunlari,
   sorumluListesi,
   type Siralama,
+  type Sutun,
+  type SutunHucresi,
   type Suzgec,
   type TakvimFirmaSatiri,
 } from '@/lib/takvim'
+import { useBorcAyrintisi } from './BorcAyrintisi'
 import { DURUM_ETIKET, DURUM_NOKTA } from './durum'
-import HucreDetayi, { type SeciliHucre } from './HucreDetayi'
 import TakvimMobil from './TakvimMobil'
-import TakvimTablosu, { type Gorunum } from './TakvimTablosu'
-
-type SutunTuru = 'gun' | 'hafta'
+import TakvimTablosu, { type GecikmisTiklamasi, type Gorunum } from './TakvimTablosu'
 
 interface Props {
   firmalar: TakvimFirmaSatiri[]
@@ -27,20 +30,21 @@ interface Props {
   ay: string
   /** Türkiye saatine göre bugün (ISO) */
   bugun: string
-  taraf: 'PESIN' | 'VADELI'
-  varsayilanSutun: SutunTuru
+  /** adres çubuğundaki süzgeç: null = iki taraf / bütün kategoriler */
+  taraf: BorcTarafi | null
+  kategori: string | null
+  /** süzgecin okunur adı ("Konsinye tarafı", "Konsinye Peşin"); süzgeç yoksa boş */
+  kapsamAdi: string
   /** Sorumlu süzgeci yalnız tüm firmaları gören rollerde anlamlı */
   sorumluSuzgeci: boolean
 }
 
 const GORUNUMLER: readonly Gorunum[] = ['sade', 'excel']
-const SUTUN_TURLERI: readonly SutunTuru[] = ['gun', 'hafta']
 
 // Tercihler bu tarayıcıda hatırlanır; depolama kapalıysa (gizli pencere vb.) varsayılan kullanılır.
-function oku<T extends string>(anahtar: string, izinli: readonly T[]): T | null {
+function ham(anahtar: string): string | null {
   try {
-    const v = window.localStorage.getItem(anahtar)
-    return v !== null && (izinli as readonly string[]).includes(v) ? (v as T) : null
+    return window.localStorage.getItem(anahtar)
   } catch {
     return null
   }
@@ -50,6 +54,13 @@ function yaz(anahtar: string, deger: string) {
     window.localStorage.setItem(anahtar, deger)
   } catch {
     /* depolama yok — tercih yalnız bu oturumda geçerli */
+  }
+}
+function sil(anahtar: string) {
+  try {
+    window.localStorage.removeItem(anahtar)
+  } catch {
+    /* depolama yok */
   }
 }
 
@@ -84,20 +95,25 @@ function Secici<T extends string>({
   )
 }
 
-export default function VadeTakvimi({ firmalar, ay, bugun, taraf, varsayilanSutun, sorumluSuzgeci }: Props) {
+export default function VadeTakvimi({ firmalar, ay, bugun, taraf, kategori, kapsamAdi, sorumluSuzgeci }: Props) {
+  // Varsayılan: Sade görünüm, haftalık sütunlar
   const [gorunum, setGorunum] = useState<Gorunum>('sade')
-  const [sutunTuru, setSutunTuru] = useState<SutunTuru>(varsayilanSutun)
+  const [sutunTuru, setSutunTuru] = useState<SutunTuru>('hafta')
   const [suzgec, setSuzgec] = useState<Suzgec>(BOS_SUZGEC)
   const [siralama, setSiralama] = useState<Siralama>('kod')
-  const [secili, setSecili] = useState<SeciliHucre | null>(null)
+  const ayrintiAc = useBorcAyrintisi()
 
-  // Kayıtlı tercihler ilk çizimden SONRA okunur (sunucu çıktısıyla uyumsuzluk olmasın)
+  // Kayıtlı tercihler ilk çizimden SONRA okunur (sunucu çıktısıyla uyumsuzluk olmasın).
+  // Eski sürüm sütun tercihini taraf başına saklardı; elle yapılmış seçim tek anahtara taşınır.
   useEffect(() => {
-    const g = oku('takvim.gorunum', GORUNUMLER)
-    const s = oku(`takvim.sutun.${taraf}`, SUTUN_TURLERI)
-    if (g) setGorunum(g)
-    if (s) setSutunTuru(s)
-  }, [taraf])
+    const g = ham('takvim.gorunum')
+    if (g !== null && (GORUNUMLER as readonly string[]).includes(g)) setGorunum(g as Gorunum)
+    const [eskiVadeli, eskiPesin] = ESKI_SUTUN_ANAHTARLARI
+    const tercih = sutunTercihi({ yeni: ham(SUTUN_ANAHTARI), vadeli: ham(eskiVadeli), pesin: ham(eskiPesin) })
+    if (tercih.deger) setSutunTuru(tercih.deger)
+    if (tercih.deger && tercih.tasindi) yaz(SUTUN_ANAHTARI, tercih.deger)
+    for (const a of ESKI_SUTUN_ANAHTARLARI) sil(a)
+  }, [])
 
   const gorunumSec = (g: Gorunum) => {
     setGorunum(g)
@@ -105,9 +121,8 @@ export default function VadeTakvimi({ firmalar, ay, bugun, taraf, varsayilanSutu
   }
   const sutunSec = (s: SutunTuru) => {
     setSutunTuru(s)
-    yaz(`takvim.sutun.${taraf}`, s)
+    yaz(SUTUN_ANAHTARI, s)
   }
-  const kapat = useCallback(() => setSecili(null), [])
 
   const { bas, son } = ayAraligi(ay)
   const sutunlar = useMemo(
@@ -117,6 +132,50 @@ export default function VadeTakvimi({ firmalar, ay, bugun, taraf, varsayilanSutu
   const satirlar = useMemo(() => firmalariSirala(firmalariSuz(firmalar, suzgec), siralama), [firmalar, suzgec, siralama])
   const sorumlular = useMemo(() => sorumluListesi(firmalar), [firmalar])
   const suzgecVar = suzgec.arama !== '' || suzgec.sorumlu !== '' || suzgec.yalnizGecikmis || suzgec.bitenleriGizle
+  const kategoriler = useMemo(() => (kategori ? [kategori] : null), [kategori])
+
+  // Hafta / gün hücresi → o aralığın kalemleri
+  const hucreAc = useCallback(
+    (f: TakvimFirmaSatiri, s: Sutun, h: SutunHucresi) => {
+      const tarih = s.bas === s.son ? trDate(s.bas) : `${s.baslik} ${s.bas.slice(0, 4)}`
+      ayrintiAc?.({
+        tur: 'hucre',
+        baslik: `${f.kod} · ${tarih}`,
+        aciklama: [f.ad, kapsamAdi, DURUM_ETIKET[h.durum]].filter(Boolean).join(' · '),
+        taraf,
+        kategoriler,
+        firma: { id: f.firm_id, kod: f.kod, ad: f.ad },
+        vadeBas: s.bas,
+        vadeSon: s.son,
+        beklenen: { borc: h.borc, odeme: h.odeme, kalan: h.kalan },
+      })
+    },
+    [ayrintiAc, kapsamAdi, taraf, kategoriler],
+  )
+
+  // "Gecikmiş" rakamı → gecikme dökümü. Alt toplamda tablodaki süzgeç (arama, sorumlu…)
+  // dökümde de geçerlidir: döküm yalnız tabloda görünen firmaları sayar.
+  const gecikmisAc = useCallback(
+    (t: GecikmisTiklamasi) => {
+      const aralik =
+        t.parca === 'once' ? { bas: null, son: gunEkle(bas, -1) } : t.parca === 'sonra' ? { bas: gunEkle(son, 1), son: null } : { bas: null, son: null }
+      const parca = t.parca === 'once' ? `vadesi ${trMonth(ay)} öncesi` : t.parca === 'sonra' ? `vadesi ${trMonth(ay)} sonrası` : ''
+      const suzgecli = !t.firma && satirlar.length !== firmalar.length
+      ayrintiAc?.({
+        tur: 'gecikme',
+        baslik: t.firma ? `${t.firma.kod} · gecikmiş borç` : 'Gecikmiş borç',
+        aciklama: [t.firma?.ad, kapsamAdi, parca, suzgecli ? `tablodaki ${satirlar.length} firma` : ''].filter(Boolean).join(' · '),
+        taraf,
+        kategoriler,
+        firma: t.firma ? { id: t.firma.firm_id, kod: t.firma.kod, ad: t.firma.ad } : null,
+        vadeBas: aralik.bas,
+        vadeSon: aralik.son,
+        beklenen: t.tutar,
+        gorunen: suzgecli ? satirlar.map((f) => f.firm_id) : null,
+      })
+    },
+    [ayrintiAc, ay, bas, son, kapsamAdi, taraf, kategoriler, satirlar, firmalar.length],
+  )
 
   if (firmalar.length === 0) {
     return <p className="rounded-2xl bg-white p-6 text-sm text-slate-500 shadow-sm">Bu görünümde borç hareketi yok.</p>
@@ -227,7 +286,7 @@ export default function VadeTakvimi({ firmalar, ay, bugun, taraf, varsayilanSutu
         </span>
         <span className="sm:ml-auto">
           {satirlar.length === firmalar.length ? `${firmalar.length} firma` : `${satirlar.length} / ${firmalar.length} firma`}
-          {gorunum === 'sade' && ' · tutarlar tam avro; kuruş için hücreye tıklayın'}
+          {gorunum === 'sade' && ' · tutarlar tam avro'} · kalemler için hücreye, döküm için gecikmiş rakamına tıklayın
         </span>
       </div>
 
@@ -246,15 +305,13 @@ export default function VadeTakvimi({ firmalar, ay, bugun, taraf, varsayilanSutu
             <p className="mt-3 text-sm text-slate-500">Bu ayda vade günü yok — önceki/sonraki aylar ve toplamlar gösteriliyor.</p>
           )}
           <div className="mt-3 hidden md:block print:block">
-            <TakvimTablosu satirlar={satirlar} sutunlar={sutunlar} gorunum={gorunum} bugun={bugun} ayBas={bas} onSec={setSecili} />
+            <TakvimTablosu satirlar={satirlar} sutunlar={sutunlar} gorunum={gorunum} bugun={bugun} ayBas={bas} onHucre={hucreAc} onGecikmis={gecikmisAc} />
           </div>
           <div className="mt-3 md:hidden print:hidden">
-            <TakvimMobil satirlar={satirlar} sutunlar={sutunlar} bugun={bugun} onSec={setSecili} />
+            <TakvimMobil satirlar={satirlar} sutunlar={sutunlar} bugun={bugun} onHucre={hucreAc} onGecikmis={gecikmisAc} />
           </div>
         </>
       )}
-
-      {secili && <HucreDetayi secim={secili} onKapat={kapat} />}
     </div>
   )
 }

@@ -9,7 +9,7 @@ import { bakiyeVerisi, type BakiyeVerisi } from '@/lib/queries'
 import { createServerSupabase } from '@/lib/supabase/server'
 import BakiyeTablosu from './BakiyeTablosu'
 
-// Konsinye → "Bakiye tablosu": bütün ayların vadeli/peşin borç, ödeme ve kalan tablosu.
+// Borçlar → "Bakiye tablosu": Konsinye tarafının bütün aylardaki vadeli/peşin borç, ödeme ve kalan tablosu.
 // Veri TEK ağ turunda gelir (rpc_bakiye_verisi, RLS: pazarlamacı yalnız kendi
 // firmaları); süzme, sıralama ve ay açma tarayıcıda yapılır. Excel çıktısı aynı
 // modelden üretilir (/api/export/vadeli-bakiyeler).

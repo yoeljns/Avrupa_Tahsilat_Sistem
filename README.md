@@ -23,13 +23,23 @@ Boya/hırdavat toptan satışı için **alacak ve tahsilat takip sistemi**. Sat�
   ödemeleri tahsise girmez ve panelde "eşleşmedi" olarak görünür. **DÖVİZ EURO'su boş** ödemeler
   de hesaba giremez: **İnceleme → Ödeme Tutarı**'ndan EUR girilir (öneri: GELEN TL ÷ kur); girilen
   tutar sonraki yüklemelerde korunur. Her gece otomatik tam hesap yapılır (`vercel.json` → `crons`).
-- **Takvim görünümleri:** Konsinye/Konsinye Peşin ayrı, Peşin ayrı sayfada; satır = firma.
-  **Sade** görünümde her vade günü (ya da haftası) tek hücre: kalan tutar, **bugüne göre** renkli
-  (vadesi geçti kırmızı · 7 gün içinde turuncu · ödendi yeşil); tıklayınca Borç · Ödeme · Kalan.
-  **Excel düzeni** görünümünde her vade için **BORÇ | ÖDEME | KALAN** üçlüsü — mevcut Excel
-  tablonuzla aynı düzen (Excel çıktısı da bu düzendedir). Firma arama, sorumlu / yalnız gecikmiş
-  süzgeçleri, satış tipi düğmeleri, sıralama, ay listesi, sabit başlık, yazdırma ve mobil görünüm.
-- **Bakiye tablosu ve "Vadeli Bakiyeler" Excel'i:** **Konsinye → Bakiye tablosu** sekmesi, elle
+- **Borçlar (tek tablo):** Konsinye ve Peşin tarafı **aynı tabloda**; satır = firma, hücre = o
+  firmanın o haftadaki (ya da gündeki) bütün borçları. Süzgeç düğmeleri — **Tümü · Konsinye
+  tarafı · Peşin tarafı · tek tek kategoriler** — tabloyu ve üstteki rakamları daraltır; seçim
+  adres çubuğunda durur (`/borclar?ay=2026-06&taraf=VADELI`). **Sade** görünümde (varsayılan) her
+  hafta tek hücre: kalan tutar, **bugüne göre** renkli (vadesi geçti kırmızı · 7 gün içinde
+  turuncu · ödendi yeşil). **Excel düzeni** görünümünde her vade için **BORÇ | ÖDEME | KALAN**
+  üçlüsü. Üstte özet kutuları ve **yaşlandırma** (vadesi gelmemiş · 1-30 · 31-60 · 61-90 · 90+ gün),
+  altlarında Konsinye / Peşin kırılımı. Firma arama, sorumlu / yalnız gecikmiş süzgeçleri,
+  sıralama, ay listesi, sabit başlık, yazdırma ve mobil görünüm. Eski `/konsinye` ve `/pesin`
+  adresleri (yer imleri) Borçlar'ı ilgili taraf seçili olarak açar.
+- **Kalemler ve gecikme dökümü:** bir haftaya tıklayınca o aralığın **kalemleri** açılır (fiş no,
+  irsaliye tarihi, vade, kategori, borç, ödenen, kalan, gecikme günü). Sayfadaki her **gecikmiş**
+  rakamı da tıklanır (satır, "Önceki / Sonraki aylar", alt toplam, özet ve yaşlandırma kutuları,
+  süzgeç düğmeleri): gecikmiş borç **vade ayına göre** dökülür; ay açılınca firmalar (tutara göre),
+  firma açılınca kalemler gelir. Dökümün toplamı tıklanan rakama **kuruşu kuruşuna** eşittir;
+  sayfadaki süzgeçler (taraf, kategori, sorumlu, arama) dökümde de geçerlidir.
+- **Bakiye tablosu ve "Vadeli Bakiyeler" Excel'i:** **Borçlar → Bakiye tablosu** sekmesi, elle
   tutulan "Vadeli ve Peşin Borç Tablosu"nun karşılığıdır: satır = firma; her vade **ayı** için
   **VADELİ BORÇ · PEŞİN BORÇ (ayın başı) · PEŞİN BORÇ (ayın ortası) · ÖDEME · KALAN**
   (VADELİ = Konsinye, PEŞİN = Konsinye Peşin). Aylar dönüşümlü turuncu / sarı; borcu tamamen
@@ -79,7 +89,8 @@ Boya/hırdavat toptan satışı için **alacak ve tahsilat takip sistemi**. Sat�
   liste panelden yönetilir. Eşleşme Türkçe karakter duyarsızdır (`54 C03` ↔ `54 Ç03`).
 - **Satış kategorileri ve tanıma kuralları (Yönetim paneli):** Peşin / Konsinye / Konsinye Peşin
   dışında yeni kategoriler oluşturulur; her kategorinin **davranışı** seçilir — *Peşin gibi*
-  (Peşin sayfası), *Vadeli gibi* (Konsinye sayfası) ya da *Hesaba katılmaz* (yalnız bilgi).
+  (Borçlar'da Peşin tarafı), *Vadeli gibi* (Borçlar'da Konsinye tarafı) ya da *Hesaba katılmaz*
+  (yalnız bilgi).
   Ad, renk, sayfadaki süzgeç düğmesi ve panodaki kart ayarlanır. İrsaliyeler kategorilere
   sıralı **tanıma kurallarıyla** (Belge No / Türü: içerir, ile başlar, ile biter, tam olarak,
   düzenli ifade) atanır; kural kaydı önce **etkisini gösterir**, onaydan sonra mevcut irsaliyeler de
@@ -168,7 +179,7 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
    **`0002_havuz_tahsis.sql`** → **`0003_kdv_eslestirme.sql`** → **`0004_hiz.sql`** →
    **`0005_hiz_rls.sql`** → **`0006_takvim.sql`** → **`0007_kategoriler.sql`** →
    **`0008_duzeltmeler.sql`** → **`0009_bakiye_tablosu.sql`** → **`0010_rapor.sql`** →
-   **`0011_guvenlik.sql`** (her birinin içeriğini yapıştırıp **Run**).
+   **`0011_guvenlik.sql`** → **`0012_borclar.sql`** (her birinin içeriğini yapıştırıp **Run**).
 3. Hepsinde "Success" görmelisiniz. (Dosyalar güvenlidir; yanlışlıkla ikinci kez çalıştırmak sorun çıkarmaz.)
 
 > **Sistemi daha önce kurduysanız (güncelleme):** yalnız henüz çalıştırmadığınız migration
@@ -176,7 +187,8 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
 > Dosyaları yeniden yüklemeniz gerekmez. **Sıra önemlidir: önce migration, sonra yeni uygulama
 > sürümü.** Eski sürüm yeni şemayla çalışmaya devam eder; yeni sürüm ise eksik migration'la
 > çalışmaz (ör. `0011` uygulanmadan giriş "hizmete ulaşılamıyor" der — bilerek: deneme sayacı
-> çalışmıyorken giriş açık bırakılmaz).
+> çalışmıyorken giriş açık bırakılmaz; `0012` uygulanmadan Borçlar sayfası "veritabanı
+> güncellemesi gerekli" der).
 
 > **Gece otomatik hesap (0008):** `vercel.json`'daki `crons` kaydı her gece 00:00 UTC'de
 > (≈ 03:00 Türkiye) `/tahsilat/api/cron/gece-hesabi` ucunu çağırır; uç o gün henüz tam hesap
@@ -448,6 +460,15 @@ npm run build        # üretim derlemesi
     (yazı tipi, betik, görsel) gerekiyorsa `src/lib/guvenlik/csp.ts` güncellenir.
   - Kullanıcıya dönen hata iletilerinde veritabanı / kimlik sunucusu ayrıntısı vermeyin; ayrıntı
     `console.error` ile sunucu günlüğüne yazılır.
+- **Borçlar sayfası** (`src/components/takvim/`, `src/lib/borclar/`): sayfa TEK ağ turuyla açılır
+  (`rpc_takvim`; `p_side` NULL = iki taraf). Kalemler ve gecikme dökümü istek üzerine gelir
+  (`GET /api/borclar/kalemler`, `GET /api/borclar/gecikme` → `rpc_taksit_kalemleri`,
+  `rpc_gecikme_dokumu`; kullanıcının oturumuyla, RLS altında). **Gecikmiş tanımı tektir:**
+  `vade < bugün` ve `kalan > 0`; "bugün" sayfadan parametre olarak gider (rakam ile döküm aynı güne
+  bakar). Saf modüller: `src/lib/borclar/adres.ts` (adres ↔ süzgeç, eski adresler),
+  `gecikmeDokumu.ts` (ay → firma ağacı, kalem durumu), `istek.ts` (uç girdisi). Ekrana yeni bir
+  "gecikmiş" rakamı eklerseniz `takvim.int.test.ts` içindeki eşitlik testine de ekleyin: her rakam,
+  dökümün bir süzgeciyle kuruşu kuruşuna aynı olmalıdır.
 - **Gezinme bekçisi** (`src/components/GezinmeBekcisi.tsx`, `src/lib/gezinme/durtme.ts`,
   `src/instrumentation-client.ts`): Next 15.5'in içindeki React'te, ekranın eski haliyle beklediği
   geçişlerde (süzgeç düğmesi, ay seçimi, aynı bölümdeki sekme, kayıt sonrası `router.refresh()`)
@@ -456,7 +477,7 @@ npm run build        # üretim derlemesi
   bittiğinde ve bir gezinme başladığında zararsız bir güncelleme yaparak askıdaki geçişi yeniden
   denetir (ayrıntı dosyanın başında). **Kaldırmayın.** Next / React yükseltmesinden sonra hâlâ
   gerekli mi diye şöyle bakılır: kök yerleşimden (`src/app/layout.tsx`) `<GezinmeBekcisi />`
-  satırını çıkarın, `npm run build && npm start`, Konsinye'de sayfayı her seferinde yenileyip bir
+  satırını çıkarın, `npm run build && npm start`, Borçlar'da sayfayı her seferinde yenileyip bir
   kategori düğmesine 20 kez tıklayın. Adres ve tablo her seferinde değişiyorsa bekçi (üç dosya ve
   `gezinme.test.ts`) silinebilir; bir kez bile değişmiyorsa kalır.
 - Para hesapları EUR **tam kuruş (cent) tamsayısıyla** yapılır; TL tutarlar bilgi amaçlıdır.

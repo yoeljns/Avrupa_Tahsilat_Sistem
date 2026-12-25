@@ -38,13 +38,13 @@ export const DAVRANISLAR: Record<DavranisAnahtari, { ad: string; kisa: string; a
     ad: 'Peşin gibi',
     kisa: 'Peşin',
     aciklama: 'Ödemeler önce bunları kapatır (en eskiden). Vade = irsaliye tarihi ya da plan.',
-    sayfa: 'Peşin sayfası',
+    sayfa: 'Borçlar · Peşin tarafı',
   },
   VADELI: {
     ad: 'Vadeli gibi',
     kisa: 'Vadeli',
     aciklama: 'Ödeme planına göre taksitlenir; ödemeler peşinlerden sonra en yakın vadeden kapatır.',
-    sayfa: 'Konsinye sayfası',
+    sayfa: 'Borçlar · Konsinye tarafı',
   },
   YOK: {
     ad: 'Hesaba katılmaz',

@@ -1,17 +1,12 @@
-import TakvimSayfasi from '@/components/takvim/TakvimSayfasi'
+import { redirect } from 'next/navigation'
+import { requireUser } from '@/lib/auth'
+import { eskiAdresHedefi, type Arama } from '@/lib/borclar/adres'
 
 export const dynamic = 'force-dynamic'
 
-// Peşin borçlarda vade = irsaliye tarihi; aynı takvim, haftalık sütunlar ve
-// yaşlandırma kartlarıyla sunulur.
-export default async function PesinPage({ searchParams }: { searchParams: Promise<{ ay?: string; kategori?: string }> }) {
-  return (
-    <TakvimSayfasi
-      taraf="PESIN"
-      yol="/pesin"
-      baslik="Peşin Borçlar"
-      aciklama="İrsaliye tarihine göre: her peşin borcun ödenen ve kalan tutarı. Ödemeler önce peşin borçları kapatır."
-      arama={await searchParams}
-    />
-  )
+// ESKİ ADRES: Peşin sayfası Borçlar'a taşındı. Yer imleri çalışmaya devam eder:
+// /pesin?ay=2026-06 → /borclar?taraf=PESIN&ay=2026-06 (bütün sorgu parametreleri korunur).
+export default async function PesinPage({ searchParams }: { searchParams: Promise<Arama> }) {
+  await requireUser()
+  redirect(eskiAdresHedefi('/pesin', await searchParams))
 }

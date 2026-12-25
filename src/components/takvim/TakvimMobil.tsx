@@ -1,24 +1,21 @@
 'use client'
 
-import type { MouseEvent } from 'react'
 import Link from 'next/link'
 import { eurTam, sutunHucresi, type Sutun, type SutunHucresi, type TakvimFirmaSatiri } from '@/lib/takvim'
-import { DURUM_HUCRE } from './durum'
-import type { SeciliHucre } from './HucreDetayi'
+import { DURUM_HUCRE, TIKLANIR_RAKAM } from './durum'
+import type { GecikmisTiklamasi } from './TakvimTablosu'
 
 interface Props {
   satirlar: TakvimFirmaSatiri[]
   sutunlar: Sutun[]
   bugun: string
-  onSec: (s: SeciliHucre) => void
+  onHucre: (f: TakvimFirmaSatiri, s: Sutun, h: SutunHucresi) => void
+  onGecikmis: (t: GecikmisTiklamasi) => void
 }
 
-/** Dar ekran: her firma bir kart; ayın vadeleri renkli çipler. */
-export default function TakvimMobil({ satirlar, sutunlar, bugun, onSec }: Props) {
-  const sec = (e: MouseEvent<HTMLButtonElement>, f: TakvimFirmaSatiri, s: Sutun, h: SutunHucresi) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    onSec({ firma: f, sutun: s, hucre: h, x: r.left, y: r.bottom })
-  }
+/** Dar ekran: her firma bir kart; ayın vadeleri renkli çipler. Çip → kalemler, "gecikmiş" → döküm. */
+export default function TakvimMobil({ satirlar, sutunlar, bugun, onHucre, onGecikmis }: Props) {
+  const toplam = satirlar.reduce((t, f) => ({ kalan: t.kalan + f.toplam_kalan, gecikmis: t.gecikmis + f.gecikmis }), { kalan: 0, gecikmis: 0 })
   return (
     <ul className="space-y-3">
       {satirlar.map((f) => {
@@ -39,7 +36,15 @@ export default function TakvimMobil({ satirlar, sutunlar, bugun, onSec }: Props)
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-sm font-semibold tabular-nums text-slate-900">{eurTam(f.toplam_kalan)}</p>
-                {f.gecikmis > 0 && <p className="text-xs font-medium tabular-nums text-red-600">{eurTam(f.gecikmis)} gecikmiş</p>}
+                {f.gecikmis > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onGecikmis({ firma: f, parca: 'tum', tutar: f.gecikmis })}
+                    className={'py-0.5 text-xs font-medium tabular-nums text-red-600 ' + TIKLANIR_RAKAM}
+                  >
+                    {eurTam(f.gecikmis)} gecikmiş
+                  </button>
+                )}
               </div>
             </div>
             {hucreler.length > 0 ? (
@@ -48,7 +53,7 @@ export default function TakvimMobil({ satirlar, sutunlar, bugun, onSec }: Props)
                   <button
                     key={s.anahtar}
                     type="button"
-                    onClick={(e) => sec(e, f, s, h)}
+                    onClick={() => onHucre(f, s, h)}
                     className={'rounded-lg px-2 py-1 text-xs tabular-nums ' + DURUM_HUCRE[h.durum]}
                   >
                     <span className="font-medium">{s.baslik}</span> · {h.durum === 'odendi' ? '✓' : eurTam(h.kalan)}
@@ -61,6 +66,23 @@ export default function TakvimMobil({ satirlar, sutunlar, bugun, onSec }: Props)
           </li>
         )
       })}
+      <li className="flex items-start justify-between gap-3 rounded-2xl bg-slate-100 p-4 ring-1 ring-slate-200/70">
+        <p className="text-sm font-semibold text-slate-900">
+          TOPLAM <span className="font-normal text-slate-500">· {satirlar.length} firma</span>
+        </p>
+        <div className="shrink-0 text-right">
+          <p className="text-sm font-semibold tabular-nums text-slate-900">{eurTam(toplam.kalan)}</p>
+          {toplam.gecikmis > 0 && (
+            <button
+              type="button"
+              onClick={() => onGecikmis({ firma: null, parca: 'tum', tutar: toplam.gecikmis })}
+              className={'py-0.5 text-xs font-medium tabular-nums text-red-600 ' + TIKLANIR_RAKAM}
+            >
+              {eurTam(toplam.gecikmis)} gecikmiş
+            </button>
+          )}
+        </div>
+      </li>
     </ul>
   )
 }

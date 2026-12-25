@@ -25,8 +25,8 @@ export default function MigrationNeeded() {
           </li>
           <li>
             Repodaki <code className="rounded bg-amber-100 px-1">supabase/migrations</code> klasöründeki dosyaları{' '}
-            <strong>sırayla</strong> (0002 → 0003 → 0004 → 0005 → 0006 → 0007 → 0008 → 0009 → 0010) yapıştırıp her birinde <strong>Run</strong> deyin.
-            Daha önce çalıştırdıklarınızı yeniden çalıştırmak zarar vermez.
+            <strong>sırayla</strong> (0002&apos;den başlayıp en büyük numaralı dosyaya kadar, hiçbirini atlamadan) yapıştırıp her birinde <strong>Run</strong>{' '}
+            deyin. Daha önce çalıştırdıklarınızı yeniden çalıştırmak zarar vermez.
           </li>
           <li>
             Bu sayfaya dönüp yenileyin ve <strong>Pano → Yeniden Hesapla</strong>&apos;ya basın.
@@ -40,17 +40,5 @@ export default function MigrationNeeded() {
   )
 }
 
-/** Supabase 'tablo/görünüm yok' hatası mı? (migration eksik) */
-export function isMissingRelationError(e: unknown): boolean {
-  const msg = e instanceof Error ? e.message : String(e)
-  return (
-    /relation .* does not exist/i.test(msg) ||
-    /could not find the table/i.test(msg) ||
-    /schema cache/i.test(msg) ||
-    msg.includes('PGRST205') ||
-    msg.includes('PGRST202') ||
-    /could not find the function/i.test(msg) ||
-    /function .* does not exist/i.test(msg) ||
-    /column .* does not exist/i.test(msg)
-  )
-}
+// Hata tanıma saf yardımcıdır (src/lib/gocEksik.ts); eski içe aktarmalar için buradan da verilir.
+export { isMissingRelationError } from '@/lib/gocEksik'

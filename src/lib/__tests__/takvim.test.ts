@@ -124,6 +124,27 @@ describe('gecikme dağılımı', () => {
     const f = firma({ kod: 'A', once_kalan: 100, sonra_kalan: 2000, gecikmis: 900, gunler: { '2026-04-05': [500, 200, 300] } })
     expect(gecikmeDagilimi(f, '2026-04-01', '2026-06-15')).toEqual({ once: 100, ayIci: 300, sonra: 500 })
   })
+  it('0012: veritabanı iki ucu verince tahmin yürütülmez (ileri ayda önceki ayların yalnız gecikmiş kısmı)', () => {
+    // İleri bir ay: önceki aylarda 5.000 kalan var ama yalnız 700'ü gecikmiş; eski tahmin min(5000, 1200) = 1200 derdi
+    const ileri = firma({ kod: 'A', once_kalan: 5000, gecikmis: 700, once_gecikmis: 700, sonra_gecikmis: 0, gunler: { '2026-09-05': [800, 0, 800] } })
+    expect(gecikmeDagilimi(ileri, '2026-09-01', '2026-06-15')).toEqual({ once: 700, ayIci: 0, sonra: 0 })
+    // Geçmiş bir ay: sonraki ayların 2.000 kalanının 450'si gecikmiş
+    const gecmis = firma({
+      kod: 'A',
+      once_kalan: 100,
+      sonra_kalan: 2000,
+      gecikmis: 850,
+      once_gecikmis: 100,
+      sonra_gecikmis: 450,
+      gunler: { '2026-04-05': [500, 200, 300] },
+    })
+    const d = gecikmeDagilimi(gecmis, '2026-04-01', '2026-06-15')
+    expect(d).toEqual({ once: 100, ayIci: 300, sonra: 450 })
+    expect(d.once + d.ayIci + d.sonra).toBe(gecmis.gecikmis)
+    // yalnız biri gelmişse (yarım veri) eski yola düşülür
+    const yarim = firma({ kod: 'A', once_kalan: 900, gecikmis: 1500, once_gecikmis: 1, gunler: { '2026-06-10': [1000, 400, 600] } })
+    expect(gecikmeDagilimi(yarim, '2026-06-01', '2026-06-15')).toEqual({ once: 900, ayIci: 600, sonra: 0 })
+  })
 })
 
 describe('süzme ve sıralama', () => {

@@ -149,7 +149,7 @@ export default function RaporMerkezi({ staff, sorumlular, sorumlusuzVar, bugun, 
           aciklama={
             <>
               Konsinye borç tablosu: firma başına aylık vadeli ve peşin borç, ödeme ve kalan — renkleri, gizli ayları, notları ve formülleriyle.{' '}
-              <Link href="/konsinye/bakiye" className="font-medium text-blue-700 hover:underline">
+              <Link href="/borclar/bakiye" className="font-medium text-blue-700 hover:underline">
                 Tabloyu ekranda aç →
               </Link>
             </>

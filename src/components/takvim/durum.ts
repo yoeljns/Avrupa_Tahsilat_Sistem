@@ -24,6 +24,12 @@ export const DURUM_ETIKET: Record<HucreDurumu, string> = {
   ileri: 'İleri tarih',
 }
 
+/**
+ * Tıklanabilir "gecikmiş" rakamı: noktalı alt çizgi (dökümü açar). Yazdırmada düz yazı.
+ * Tabloda, dar ekran kartlarında, özet şeridinde ve süzgeç düğmelerinde aynıdır.
+ */
+export const TIKLANIR_RAKAM = 'cursor-pointer underline decoration-dotted underline-offset-2 hover:decoration-solid print:no-underline'
+
 export const DURUM_NOKTA: Record<HucreDurumu, string> = {
   odendi: 'bg-emerald-500',
   gecikti: 'bg-red-500',

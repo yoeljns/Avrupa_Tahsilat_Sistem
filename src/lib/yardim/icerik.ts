@@ -74,7 +74,7 @@ export const PROSEDUR: Prosedur = {
             ],
             [
               '**Pazarlamacı**',
-              'Yalnız kendisine atanmış firmalar: Pano, Konsinye, Peşin, Firmalar, Raporlar, Yardım.',
+              'Yalnız kendisine atanmış firmalar: Pano, Borçlar, Firmalar, Raporlar, Yardım.',
               'Takip eder. Vadeli Bakiyeler Excel\'ini ve Tahsilat Durum Raporu\'nu kendi firmaları için indirir. Veri değiştiremez.',
             ],
           ],
@@ -196,9 +196,9 @@ export const PROSEDUR: Prosedur = {
           tur: 'liste',
           ogeler: [
             '**Pano:** açık borç, vadesi geçmiş, 7 ve 30 gün içinde vadesi gelen, alacak ve toplam tahsilat.',
-            '**Konsinye → Takvim:** seçilen ayın vadeleri, firma firma. Kırmızı vadesi geçmiş, turuncu 7 gün içinde, yeşil ödenmiş.',
-            '**Konsinye → Bakiye tablosu:** bütün aylar tek tabloda; her ay için vadeli borç, peşin borç, ödeme ve kalan.',
-            '**Peşin:** peşin satışların açık borcu ve kaç gündür beklediği (yaşlandırma).',
+            '**Borçlar → Takvim:** Konsinye ve Peşin borçlar tek tabloda; seçilen ayın vadeleri, firma firma. Kırmızı vadesi geçmiş, turuncu 7 gün içinde, yeşil ödenmiş. Üstte açık borcun kaç gündür beklediği (yaşlandırma) yazar.',
+            '**Gecikme dökümü:** Borçlar sayfasında altı noktalı çizgili her "gecikmiş" rakamına tıklayınca gecikmiş borç ay ay, kalem kalem açılır.',
+            '**Borçlar → Bakiye tablosu:** bütün aylar tek tabloda; her ay için vadeli borç, peşin borç, ödeme ve kalan.',
             '**Firma kartı:** firmanın irsaliyeleri, vade takvimi ve ödemeleri. Bir rakamın nereden geldiğini görmek için buraya bakılır.',
           ],
         },
@@ -244,7 +244,7 @@ export const PROSEDUR: Prosedur = {
           basliklar: ['Sıklık', 'İş', 'Kim'],
           satirlar: [
             ['Her veri geldiğinde', 'İrsaliye ve ödeme dosyalarını yüklemek; inceleme kuyruğunu boşaltmak.', 'Tahsilat Yöneticisi'],
-            ['Her gün', 'Pano ve Konsinye takvimine bakmak: vadesi geçenler ve 7 gün içinde vadesi gelenler.', 'Tahsilat Yöneticisi, Pazarlamacı'],
+            ['Her gün', 'Pano ve Borçlar takvimine bakmak: vadesi geçenler ve 7 gün içinde vadesi gelenler.', 'Tahsilat Yöneticisi, Pazarlamacı'],
             ['Haftalık', 'Tahsilat Durum Raporu (Kısa özet ya da Yönetim özeti) almak; en çok geciken firmaları aramak.', 'Tahsilat Yöneticisi'],
             ['Aylık', 'Vadeli Bakiyeler Excel\'ini almak; Yönetim → Genel Bakış\'taki veri sağlığı satırlarını sıfırlamak.', 'Tahsilat Yöneticisi'],
             ['Gerektiğinde', 'Yeni bayi, sorumlu değişikliği, yeni kullanıcı, yeni kategori ya da tanıma kuralı.', 'Yönetici'],
@@ -280,7 +280,7 @@ export const PROSEDUR: Prosedur = {
         {
           tur: 'paragraf',
           metin:
-            'Hiçbir atama kuralına uymayan irsaliye **Sınıflandırılmadı** olur: taksiti oluşmaz, borç hesabına girmez ve İnceleme → Sınıflandırma sekmesinde bekler. Her kategorinin bir **davranışı** vardır: "Peşin gibi" (Peşin sayfası), "Vadeli gibi" (Konsinye sayfası) ya da "Hesaba katılmaz". Kategorileri ve kuralları Yönetici değiştirir; elle seçilmiş kategoriler kural değişse de aynı kalır.',
+            'Hiçbir atama kuralına uymayan irsaliye **Sınıflandırılmadı** olur: taksiti oluşmaz, borç hesabına girmez ve İnceleme → Sınıflandırma sekmesinde bekler. Her kategorinin bir **davranışı** vardır: "Peşin gibi" (Borçlar sayfasında Peşin tarafı), "Vadeli gibi" (Borçlar sayfasında Konsinye tarafı) ya da "Hesaba katılmaz". Kategorileri ve kuralları Yönetici değiştirir; elle seçilmiş kategoriler kural değişse de aynı kalır.',
         },
 
         { tur: 'altbaslik', metin: 'Hesaba katılmayan kayıtlar' },
@@ -367,7 +367,11 @@ export const PROSEDUR: Prosedur = {
           basliklar: ['Terim', 'Nasıl hesaplanır'],
           satirlar: [
             ['Vadesi geçmiş', 'Vadesi bugünden önce olan ve henüz kapanmamış tutar. Bugün, Türkiye saatine göredir.'],
-            ['7 gün / 30 gün içinde', 'Konsinye tarafında, bugün dahil 7 / 30 gün içinde vadesi gelen kalan tutar.'],
+            ['Gecikme günü', 'Bugün ile vade arasındaki gün sayısı. Vadesi dün olan borç 1 gün gecikmiştir.'],
+            [
+              '7 gün / 30 gün içinde',
+              'Bugün dahil 7 / 30 gün içinde vadesi gelen kalan tutar. Pano kartları yalnız Konsinye tarafını sayar; Borçlar sayfasındaki kutu seçili süzgece göredir (süzgeç yoksa iki taraf birlikte).',
+            ],
             ['Toplam tahsilat', 'Hesaba giren ödemelerin toplamı: borca işlenen kısım + alacak.'],
             ['Yaşlandırma', 'Açık borcun, vadesinden bugüne geçen güne göre dağılımı: vadesi gelmemiş, 1–30, 31–60, 61–90, 90+ gün.'],
             ['Bu aya kadar kalan', 'Bakiye tablosundaki camgöbeği sütun: içinde bulunulan ay dahil, açık ayların kalan toplamı.'],
@@ -414,19 +418,18 @@ export const PROSEDUR: Prosedur = {
             [
               '**Pano**',
               'Genel durum: açık borç, vadesi geçmiş, yaklaşan vadeler, alacak, toplam tahsilat.',
-              'Üstte son hesabın zamanı yazar. Son ödeme kaydı bir haftadan eskiyse sarı bir uyarı çıkar: rakamlar o tarihe kadar yüklenen dosyalara göredir. Kategori kartlarına tıklayınca ilgili sayfa süzülmüş açılır.',
+              'Üstte son hesabın zamanı yazar. Son ödeme kaydı bir haftadan eskiyse sarı bir uyarı çıkar: rakamlar o tarihe kadar yüklenen dosyalara göredir. Kategori kartlarına tıklayınca Borçlar sayfası o kategoriye süzülmüş açılır.',
             ],
             [
-              '**Konsinye → Takvim**',
-              'Seçilen ayın vadeleri; satır firma, sütun vade günü ya da haftası.',
-              '"Sade" görünüm kalanı renkle gösterir; "Excel düzeni" Borç, Ödeme, Kalan üçlüsünü verir. Hücreye tıklayınca ayrıntı açılır.',
+              '**Borçlar → Takvim**',
+              'Konsinye ve Peşin borçlar tek tabloda. Seçilen ayın vadeleri; satır firma, sütun hafta ya da vade günü. Üstte özet kutuları ve yaşlandırma.',
+              '"Sade" görünüm kalanı renkle gösterir; "Excel düzeni" Borç, Ödeme, Kalan üçlüsünü verir. Bir haftaya tıklayınca o haftanın kalemleri açılır. Süzgeç düğmeleri (Tümü · Konsinye tarafı · Peşin tarafı · kategoriler) tabloyu ve üstteki rakamları daraltır; seçim adres çubuğunda durur.',
             ],
             [
-              '**Konsinye → Bakiye tablosu**',
+              '**Borçlar → Bakiye tablosu**',
               'Bütün aylar: ay başına vadeli borç, iki peşin borç sütunu, ödeme ve kalan.',
               'Borcu kapanmış geçmiş aylar gizli gelir; "Kapanan ayları göster" ile açılır. Kırmızı köşe işareti, başlıktaki tarihten farklı bir vade olduğunu gösterir. Satıra tıklayınca satır işaretlenir.',
             ],
-            ['**Peşin**', 'Peşin satışların borcu ve yaşlandırması.', 'Peşin borç, ödemelerin ilk kapattığı borçtur.'],
             [
               '**Firmalar**',
               'Bütün firmalar: peşin ve konsinye borç, toplam borç, vadesi geçmiş, alacak, ilk vade; en altta toplam satırı.',
@@ -449,6 +452,19 @@ export const PROSEDUR: Prosedur = {
               'Genel Bakış, Satış Kategorileri, Tanıma Kuralları, Kullanıcılar, Bayiler ve Sorumlular, Takip Dışı Firmalar, Denetim Kaydı.',
               'Genel Bakış\'taki "Veri sağlığı" satırları, raporların doğruluğunu etkileyen açık işleri gösterir.',
             ],
+          ],
+        },
+        { tur: 'altbaslik', metin: 'Borçlar: kalemler ve gecikme dökümü' },
+        {
+          tur: 'liste',
+          ogeler: [
+            'Takvimde bir **haftaya (ya da güne) tıklayınca** o firmanın o aralıktaki bütün kalemleri açılır: fiş no, irsaliye tarihi, vade, kategori, borç, ödenen, kalan ve gecikme günü.',
+            'Altı noktalı çizgili her **gecikmiş** rakamı tıklanır: satırdaki "… gecikmiş", "Önceki aylar" ve "Sonraki aylar" hücreleri, en alttaki toplam satırı, üstteki özet ve yaşlandırma kutuları, süzgeç düğmelerindeki rakamlar.',
+            'Firma satırında tıklanırsa o firmanın gecikmiş borcu **vade ayına göre** gelir: ay, gecikmiş tutar, taksit sayısı, en eski vade ve kaç gündür geciktiği. Ay açılınca kalemleri görünür.',
+            'Toplam satırında ya da üstteki kutularda tıklanırsa bütün firmaların gecikmişi ay ay gelir; ay açılınca o ayın firmaları (tutara göre çoktan aza), firma açılınca kalemleri görünür. Konsinye ve Peşin ayrımı her ay satırında yazar.',
+            'Dökümün toplamı tıklanan rakama kuruşu kuruşuna eşittir. Sayfadaki süzgeçler (taraf, kategori, sorumlu, arama) dökümde de geçerlidir. Pazarlamacı yalnız kendi firmalarını görür.',
+            'Pencerenin altındaki **Firma kartında gör** bağlantısı firmanın bütün irsaliye ve ödemelerine götürür.',
+            'Eski "Konsinye" ve "Peşin" sayfalarının adresleri (yer imleri) Borçlar sayfasını ilgili taraf seçili olarak açar.',
           ],
         },
         { tur: 'altbaslik', metin: 'Vadeli Bakiyeler Excel\'i' },
@@ -588,7 +604,9 @@ export const PROSEDUR: Prosedur = {
             ['İnceleme kuyruğu', 'Yazılımın kendi başına karar veremediği, insanın bakması gereken kayıtlar.'],
             ['Kategori', 'Satışın türü: Peşin, Konsinye, Konsinye Peşin ya da panelden eklenenler.'],
             ['Konsinye', 'Vadeli satış. Borç, ödeme planındaki vadelere bölünür.'],
-            ['Konsinye Peşin', 'Konsinye sayfasında izlenen, bakiye tablosunda PEŞİN sütunlarında görünen satış türü.'],
+            ['Gecikme dökümü', 'Gecikmiş borcun vade ayına göre listesi; ay açılınca firmalar ve kalemler görünür. Borçlar sayfasında bir "gecikmiş" rakamına tıklayınca açılır.'],
+            ['Konsinye Peşin', 'Konsinye tarafında izlenen, bakiye tablosunda PEŞİN sütunlarında görünen satış türü.'],
+            ['Konsinye tarafı / Peşin tarafı', 'Borcun ödemelerle kapanma sırası. Peşin tarafındaki borç önce, Konsinye tarafındaki (vadeli) borç sonra kapanır. Her kategorinin tarafı Yönetim → Satış Kategorileri\'nde yazar.'],
             ['Sorumlu', 'Firmayla ilgilenen pazarlamacı. E-postasının @ işaretinden önceki kısmı tablolarda büyük harfle görünür.'],
             ['Takip dışı firma', 'Hesaplara hiç katılmayan firma kodu.'],
             ['Taksit', 'Bir irsaliyenin tek bir vadeye düşen parçası.'],

@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { todayISO } from '@/lib/format'
 import type { Kural } from '@/lib/engine/kurallar'
 import type { BakiyeDokumSatiri, BakiyeFirma, BakiyeHucreSatiri } from '@/lib/bakiye/model'
+import type { BorcTarafi } from '@/lib/borclar/adres'
+import type { DokumKapsami, GecikmeVerisi, KalemVerisi } from '@/lib/borclar/gecikmeDokumu'
 import type { KategoriMeta, Taraf } from '@/lib/kategoriMeta'
 import { ayAraligi as ayAraligiHesapla, type TakvimFirmaSatiri } from '@/lib/takvim'
 
@@ -191,11 +193,27 @@ export function firmaDetay(supabase: SupabaseClient, firmId: string): Promise<Fi
 }
 
 // ---------------------------------------------------------------------------
-// Takvim matrisi (Konsinye / Peşin)
+// Borçlar takvimi (iki taraf birlikte ya da tek taraf)
 // ---------------------------------------------------------------------------
+/** 0012: süzgeçli görünümün bir tarafı */
+export interface TakvimTarafOzeti {
+  borc: number
+  odenen: number
+  kalan: number
+  gecikmis: number
+  yakin_7: number
+  yas_gelmemis: number
+  yas_1_30: number
+  yas_31_60: number
+  yas_61_90: number
+  yas_90p: number
+  /** açık borcu olan firma sayısı */
+  firma: number
+}
+
 export interface TakvimVerisi {
   run_id: string | null
-  /** Tüm aylar (kategori süzgeci uygulanmış) */
+  /** Tüm aylar (taraf ve kategori süzgeci uygulanmış) */
   ozet: {
     toplam_borc: number
     toplam_odenen: number
@@ -214,22 +232,29 @@ export interface TakvimVerisi {
     yas_gelmemis?: number
     /** 0008: 1–30 gün gecikmiş */
     yas_1_30?: number
+    /** 0012: taraf kırılımı; satırı olmayan taraf yer almaz */
+    taraflar?: Partial<Record<BorcTarafi, TakvimTarafOzeti>>
   } | null
   /** Yalnız seçili ay */
   ay_ozet: { borc: number; odeme: number; kalan: number; gecikmis: number } | null
   /** Verisi olan aylar — ay seçici için */
   aylar: Array<{ ay: string; borc: number; kalan: number }>
-  /** Bu taraftaki tipler (süzgeçten bağımsız) — süzgeç düğmeleri için */
+  /** Seçili taraftaki tipler (kategori süzgecinden bağımsız) */
   kategoriler: Array<{ kod: string; borc: number; kalan: number; gecikmis: number; firma: number }>
+  /** 0012: taraftan ve süzgeçten bağımsız kategori × taraf toplamları — süzgeç düğmeleri için */
+  kategoriler_tum?: Array<{ kod: string; taraf: BorcTarafi; borc: number; kalan: number; gecikmis: number; firma: number }>
   firmalar: TakvimFirmaSatiri[]
   /** 0007: kategori etiketleri, renkleri ve süzgeç ayarları */
   kategori_meta?: KategoriMeta[]
 }
 
-/** Takvim sayfası verisi — tek ağ turu (0006_takvim.sql, rpc_takvim). */
+/**
+ * Borçlar takvimi — tek ağ turu (rpc_takvim; son tanım 0012_borclar.sql).
+ * `side` null ise Konsinye ve Peşin tarafı birlikte gelir.
+ */
 export function takvim(
   supabase: SupabaseClient,
-  side: 'PESIN' | 'VADELI',
+  side: BorcTarafi | null,
   ay: string,
   kategori: string | null = null,
   bugun = todayISO(),
@@ -241,6 +266,35 @@ export function takvim(
     p_ay_son: son,
     p_bugun: bugun,
     p_kategoriler: kategori ? [kategori] : null,
+  })
+}
+
+/** Gecikmiş borcun vade ayı × firma × taraf dökümü — istek üzerine (0012, rpc_gecikme_dokumu). */
+export function gecikmeDokumu(supabase: SupabaseClient, k: DokumKapsami): Promise<GecikmeVerisi> {
+  return rpc<GecikmeVerisi>(supabase, 'rpc_gecikme_dokumu', {
+    p_bugun: k.bugun,
+    p_side: k.taraf,
+    p_kategoriler: k.kategoriler,
+    p_firm_id: k.firmId,
+    p_vade_bas: k.vadeBas,
+    p_vade_son: k.vadeSon,
+  })
+}
+
+/** Bir firmanın bir vade aralığındaki taksit kalemleri — istek üzerine (0012, rpc_taksit_kalemleri). */
+export function taksitKalemleri(
+  supabase: SupabaseClient,
+  k: DokumKapsami & { firmId: string },
+  yalnizGecikmis: boolean,
+): Promise<KalemVerisi> {
+  return rpc<KalemVerisi>(supabase, 'rpc_taksit_kalemleri', {
+    p_bugun: k.bugun,
+    p_firm_id: k.firmId,
+    p_vade_bas: k.vadeBas,
+    p_vade_son: k.vadeSon,
+    p_side: k.taraf,
+    p_kategoriler: k.kategoriler,
+    p_yalniz_gecikmis: yalnizGecikmis,
   })
 }
 
