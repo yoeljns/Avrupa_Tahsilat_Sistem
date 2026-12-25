@@ -116,10 +116,14 @@ başlayan istekleri bu projenin yayınına **aktarır**. Bu projeye alan adı ek
   yerel çalışmada her şey isteğin kendi adresiyle çalışır (`http://localhost:3000/tahsilat`).
   Uygulama başka bir alan adında yayınlanacaksa `APP_URL=https://<alan-adı>/tahsilat` ortam
   değişkeni verilir (isteğe bağlı; biçimi tutmayan değer yok sayılır).
-- **Alan adının sahibi projede gereken:** `/tahsilat` ve `/tahsilat/:path*` isteklerini
-  `https://avrupa-tahsilat-sistem.vercel.app/tahsilat/:path*` adresine aktaran kural (Next.js
-  `rewrites`, `basePath: false`). O projenin bütün yollara yazdığı güvenlik başlıkları `/tahsilat`
-  altını kapsamamalıdır: bu uygulama kendi başlıklarını (CSP dahil) kendisi yazar.
+- **Alan adının sahibi projede gereken** (o projenin `next.config.ts` dosyası, `rewrites()`):
+  `/tahsilat` ile altındaki her yolu, yol ve sorgu **olduğu gibi** kalacak şekilde
+  `https://avrupa-tahsilat-sistem.vercel.app/tahsilat…` adresine aktaran kural (`basePath: false`).
+  Sondaki `/` de aktarılmalıdır: sayfalar `redirect('/')` ile `/tahsilat/` adresine yollar, onu
+  `/tahsilat` yapan yönlendirmeyi bu uygulama kendisi verir. O projenin bütün yollara yazdığı
+  güvenlik başlıkları `/tahsilat` altını kapsamamalıdır (bu uygulama kendi başlıklarını, CSP dahil,
+  kendisi yazar) ve aktarılan yanıtlar o projenin önbelleğinde tutulmamalıdır
+  (`x-vercel-enable-rewrite-caching: 0`).
 - **Yayından sonra denetim:** `https://www.dayson.tech/tahsilat/api/saglik?istek=1` ile
   `https://avrupa-tahsilat-sistem.vercel.app/tahsilat/api/saglik?istek=1` aynı `adres` değerini
   (kendi internet adresiniz) göstermelidir. Farklıysa aktarım ziyaretçi adresini gizliyordur:
