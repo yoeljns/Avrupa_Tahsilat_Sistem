@@ -39,3 +39,17 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Müşteri verisi — DEPO HERKESE AÇIK: bu dosyalar hiçbir zaman depoya girmez.
+# (Çalışma dosyalarını /calisma/ altında tutun; testler uydurma veriyle çalışır,
+#  bkz. src/lib/__tests__/depo.test.ts.)
+/calisma/
+*.xlsx
+*.xlsm
+*.xls
+*.XLSX
+*.XLSM
+*.XLS
+*.csv
+firma_eslestirme.json
+migrate_old_to_new.py

@@ -2,6 +2,8 @@ import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { oturumCerezleri } from '@/lib/jeton'
+import { TUTARSIZ_ORTAM_ILETISI } from '@/lib/ortam'
+import { ortamTutarli } from '@/lib/ortamDogrula'
 import { createServerSupabase } from '@/lib/supabase/server'
 
 export type Role = 'yonetici' | 'tahsilat_yoneticisi' | 'pazarlamaci'
@@ -91,6 +93,9 @@ export async function getSessionProfile(): Promise<SessionProfile | null> {
  * geçişlerinde yeniden çalışmaz.
  */
 export async function requireUser(): Promise<SessionProfile> {
+  // "Test verisi" beyan edip test etiketi taşımayan bir veritabanına bağlı yayın çalışmaz
+  // (bkz. ortamDogrula.ts). Üretim yayınında bu denetim veritabanına gitmez.
+  if (!(await ortamTutarli())) throw new Error(TUTARSIZ_ORTAM_ILETISI)
   const o = await oturumDurumu()
   if (o.durum === 'hata') {
     throw new Error('Oturum doğrulanamadı: veritabanına ulaşılamadı. Lütfen yeniden deneyin.')
@@ -114,8 +119,10 @@ export async function requireRole(roles: Role[]): Promise<SessionProfile> {
  * API route handler'ları için: oturum/rol kontrolü; hata durumunda null (çağıran 401/403 döner).
  * Geçici şifresini değiştirmemiş kullanıcı hiçbir uca erişemez (şifre değiştirme ve
  * çıkış uçları bu fonksiyonu kullanmaz).
+ * Ortamı tutarsız bir yayında (bkz. ortamDogrula.ts) hiçbir uç oturum alamaz.
  */
 export async function apiSession(roles?: Role[]): Promise<SessionProfile | null> {
+  if (!(await ortamTutarli())) return null
   const session = await getSessionProfile()
   if (!session) return null
   if (session.mustChangePassword) return null

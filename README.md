@@ -226,6 +226,55 @@ Bundan sonrası rutin: yeni irsaliye/ödeme dosyalarını aynı sayfadan yükler
 güncellenir, yeniler eklenir, sizin yaptığınız düzenlemeler korunur ve mutabakat otomatik
 yeniden hesaplanır.
 
+### Test ortamı (önizleme)
+
+Dala gönderilen her sürüm için Vercel ayrı bir **önizleme adresi** açar (Vercel girişi ister).
+Bir ortamın hangi veriye baktığını ekranın en üstündeki şerit söyler:
+
+| Üstteki şerit | Anlamı | Kayıt / değişiklik |
+|---|---|---|
+| *(şerit yok)* | Canlı site | açık |
+| **ÖNİZLEME** | Deneme sürümü, **canlı veriyi** gösteriyor | **kapalı** |
+| **TEST VERİSİ** | Ayrı test veritabanı; firmalar ve tutarlar gerçek değil | açık |
+| **YAPILANDIRMA HATASI** | Ortam ayarı tutarsız: "test verisi" denmiş ama bağlı veritabanı test olarak işaretli değil, ya da önizleme kilidinin çalıştığı doğrulanamadı | uygulama açılmaz |
+
+**Bugünkü düzen: ayrı test veritabanı yok.** Önizleme canlı veritabanına bağlıdır ve onu
+**yalnız okur**: içe aktarma, düzeltme, kullanıcı işlemleri, yeniden hesaplama ve şifre değiştirme
+önizlemede reddedilir (`403`, `kod: "yazma_kilitli"`); gece hesabı da orada çalışmaz. Giriş ve çıkış
+çalışır (giriş, canlı veritabanına yalnız bir giriş denemesi kaydı yazar). Yeni bir sürümü
+önizlemede gerçek rakamlarla gözden geçirir, kayıt gerektiren adımları sürüm canlıya alındıktan
+sonra denersiniz. Kontrol: `/tahsilat/api/saglik` yanıtındaki `ortam` alanı (`yayin`, `veri`, `yazma`).
+
+**İleride ayrı bir test veritabanı açmak için** (kod değişikliği gerekmez):
+
+1. Vercel → proje → **Storage → Create Database → Supabase** ile **ikinci** bir veritabanı açın.
+   Bağlarken ortam olarak **yalnız Preview ve Development** işaretli olsun (Production işaretsiz):
+   önizlemeler yeni veritabanına bağlanır, canlı site eskisinde kalır.
+2. Vercel → **Settings → Environment Variables**, üçü de **yalnız Preview ve Development** için:
+   `VERI_ORTAMI` = `test`; `SETUP_SECRET` ve `CRON_SECRET` (canlıdakilerden **farklı** değerler).
+   Değerleri depoya ya da yazışmalara yazmayın.
+3. Yeni veritabanında 4. adımdaki migration dosyalarının hepsini sırayla çalıştırın. Bundan sonra
+   her yeni migration **önce test veritabanına, sonra canlıya** uygulanır.
+4. Önizleme adresinde `/tahsilat/setup` sayfasını açıp kurulumu çalıştırın. Sihirbaz bu boş
+   veritabanını **test veritabanı** olarak işaretler; şerit "TEST VERİSİ" olur. Kurulumu
+   tamamlanmış bir veritabanı (canlı dahil) uygulama içinden hiçbir yolla işaretlenemez.
+5. Yönetici olarak girin → **Yönetim → Genel Bakış → Test ortamı → Uydurma veriyi yükle.**
+   36 örnek firma ("Örnek Bayi 01" …), 320'den fazla irsaliye, taksitler ve ödemeler yüklenir:
+   düzenli ödeyen, geciken, hiç ödemeyen ve alacaklı firmalar; KDV 1/5, alacak ve tamamlanmamış
+   ödeme kayıtları; birkaç iptal ve iade. Gerçek müşteri adı yoktur. Düğme yalnız test
+   veritabanında görünür; yeniden basmak kayıtları çoğaltmaz, tarihleri bugüne göre yeniler ve
+   hiçbir kaydı silmez.
+
+Güvenlik ağı (iki ayrı denetim, ikisinde de uygulama "YAPILANDIRMA HATASI" şeridiyle kapanır;
+hiçbir sayfa açılmaz, hiçbir uç çalışmaz):
+
+- `VERI_ORTAMI=test` yazılmış bir önizleme yanlışlıkla canlı veritabanına bağlıysa: veritabanı
+  "test" etiketi taşımadığı için yayın çalışmaz.
+- Yazma kilidini ara katman uygular. Sunucu her istekte ara katmanın da yayını "önizleme" olarak
+  gördüğünü doğrular; göremiyorsa (kilit uygulanmıyor olabilir) önizleme çalışmaz.
+
+Zamanlanmış işler yalnız canlıda çalışır; test ortamında **Yeniden Hesapla** ile elle yapılır.
+
 ---
 
 ## Güvenlik
@@ -364,8 +413,16 @@ npm run build        # üretim derlemesi
 - **Yeni kod yazarken (güvenlik kuralları):**
   - Sayfa: `requireUser()` / `requireRole([...])`. API ucu: ilk satırda `apiSession([...roller])`;
     `null` dönerse 401/403. Geçici şifreyle giren kullanıcı için `apiSession` da `null` döner.
+    `src/lib/__tests__/uclar.test.ts` bütün uçları tarar: ilk deyimi `apiSession` olmayan uç
+    (açık muaf listesi dışında) ve rol saymayan yazma ucu testi düşürür.
+  - Önizleme yayını canlı veriye yazamaz (`src/lib/ortam.ts`, ara katmanda "yazma kilidi"): GET /
+    HEAD / OPTIONS dışındaki her istek reddedilir. Bu yüzden de durum değiştiren iş GET ile
+    yapılmaz; zamanlayıcının GET ile çağırdığı uç kilidi kendisi denetler (`ortamDurumu()`).
   - GET / HEAD dışındaki bütün istekler (yol ne olursa olsun) ara katmanda (`src/middleware.ts`)
-    köken denetiminden geçer; durum değiştiren işi **GET ile yapmayın**.
+    köken denetiminden geçer; durum değiştiren işi **GET ile yapmayın**. Ara katmanın dışında
+    kalan yalnız çatının kendi dosyaları ve `public/` altındaki tek parçalı resim adresleridir
+    (`/logo.svg`); alt yolu olan hiçbir adres uzantısıyla kapsam dışına çıkamaz. `public/` altına
+    alt klasör açmayın (`adres.test.ts` denetler).
   - Yeni tablo / fonksiyon API rollerine **kapalı doğar** (0011). Gereken hibeyi göçte açıkça verin:
     `grant select on public.<tablo> to authenticated;` ·
     `grant execute on function public.<f>(...) to authenticated, service_role;` — ve tabloya RLS +
@@ -407,6 +464,15 @@ npm run build        # üretim derlemesi
   `src/lib/pdf/olcu.ts` (Roboto harf genişlikleri, `sigdir`) ve `src/lib/rapor/unvan.ts`
   (`kisaUnvan`) ile sütun genişliğine sığdırılır. Yazı tipinde olmayan karakterler (→ gibi)
   `src/lib/pdf/karakter.ts` içinde eşdeğeriyle değiştirilir; testler belgedeki bütün metinleri denetler.
+- **Depo herkese açıktır.** Müşteri adı ya da tutarı taşıyan dosya (Excel tabloları, eski ödeme
+  aracının dosyaları, ekran görüntüleri) depoya girmez; çalışma dosyalarını `/calisma/` altında
+  tutun (`.gitignore`'dadır). `src/lib/__tests__/depo.test.ts` izlenen dosyaları denetler.
+  Testler uydurma veriyle çalışır; gerçek dosya isteyen testler `*.real.test.ts` adını taşır ve
+  ortam değişkeni verilmedikçe atlanır.
+- Uydurma veri (`src/lib/tohum/`): `uret.ts` saf ve tekrarlanabilir üreticidir (bütün tarihler
+  "bugün"e göre kayar, kayıt kimlikleri sabittir); `yukle.ts` üretilen veriyi gerçek içe aktarma
+  adımlarından (ayrıştırıcılar → önizleme satırları → onay → hesap) geçirir. Yalnız ekler ve
+  günceller, silmez. Uç: `POST /api/admin/tohum` (yalnız test veritabanı; bkz. Kurulum → Test ortamı).
 - Veritabanı entegrasyon testleri (yerel PostgreSQL; tüm migration'lar sırayla kurulur — RLS,
   sayfa fonksiyonları, kategori/kural akışları): `PG_TEST_SOCKET=/tmp/pgs npm test`
 - Gerçek dosyalarla entegrasyon testleri: `PG_TEST_SOCKET=... IRSALIYE_FILE=... ODEMELER_FILE=... BAYILER_FILE=... npm test`

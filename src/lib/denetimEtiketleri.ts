@@ -50,6 +50,7 @@ export const ISLEM_ETIKETLERI: Record<string, { ad: string; ton: BadgeTone }> = 
   KATEGORI_DAVRANIS: { ad: 'Kategori davranışı değişti', ton: 'amber' },
   KURAL_GUNCELLEME: { ad: 'Tanıma kuralları kaydedildi', ton: 'indigo' },
   VERI_SIFIRLAMA: { ad: 'Veri sıfırlandı', ton: 'red' },
+  UYDURMA_VERI_YUKLEME: { ad: 'Uydurma veri yüklendi', ton: 'violet' },
   KURULUM_TAMAMLANDI: { ad: 'Kurulum', ton: 'gray' },
 }
 

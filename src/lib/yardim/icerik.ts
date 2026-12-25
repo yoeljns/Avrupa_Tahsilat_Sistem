@@ -11,7 +11,7 @@ import type { Prosedur } from './bloklar'
 export const PROSEDUR: Prosedur = {
   baslik: 'İş Akış Prosedürü',
   altBaslik: 'Avrupa Tahsilat Sistemi — kim ne yapar, yazılım nasıl hesaplar',
-  guncelleme: '2026-12-22',
+  guncelleme: '2026-12-25',
   bolumler: [
     // -----------------------------------------------------------------------
     {
@@ -555,6 +555,16 @@ export const PROSEDUR: Prosedur = {
               'Tanıma kuralı kaydedilirken "Düzenli ifade bazı metinlerde çok yavaş çalışıyor" iletisi',
               'İfadede art arda ya da iç içe sınırsız yinelemeler var (örneğin yıldızlı bir grubun yeniden yıldızlanması ya da art arda birçok ".*"); böyle ifadeler sunucuyu kilitleyebildiği için kabul edilmez.',
               'Daha basit bir ifade yazın: sabit önek / sonek, belirli uzunluk (örneğin 4–8 rakam) ya da "içerir" / "başlar" koşulu çoğu zaman yeterlidir.',
+            ],
+            [
+              'Ekranın üstünde **ÖNİZLEME** şeridi var; kayıt ya da içe aktarma "Bu bir önizleme" diyerek reddediliyor',
+              'Yeni bir sürümün deneme adresindesiniz. Deneme adresi canlı veriyi gösterir ama değiştirmez.',
+              'Rakamları ve ekranları inceleyebilirsiniz. Kayıt gerektiren işi canlı adreste yapın.',
+            ],
+            [
+              'Ekranın üstünde **TEST VERİSİ** şeridi var',
+              'Ayrı bir test veritabanına bağlı deneme ortamındasınız; buradaki firmalar, irsaliyeler ve ödemeler gerçek değildir.',
+              'Denemelerinizi burada yapabilirsiniz. Gerçek iş için canlı adresi kullanın.',
             ],
           ],
         },

@@ -8,6 +8,8 @@ import { gizliEsit } from '@/lib/guvenlik/gizli'
 import { istemciIp } from '@/lib/guvenlik/istemciIp'
 import { oturumlariKapat } from '@/lib/guvenlik/oturumKapat'
 import { isaretle } from '@/lib/guvenlik/sifirlamaIsareti'
+import { veriBeyani } from '@/lib/ortam'
+import { ORTAM_ANAHTARI, ortamOnbelleginiTemizle } from '@/lib/ortamDogrula'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -90,6 +92,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Kurulum anahtarı hatalı.' }, { status: 403, headers: ONBELLEKSIZ })
   }
   await denemeBasarili(admin, deneme.denemeId)
+
+  // 3) Test veritabanı etiketi. Yayın "test verisi" beyan ediyorsa (VERI_ORTAMI=test; üretim
+  //    yayını hiçbir zaman beyan etmez) bu BOŞ veritabanı test veritabanı olarak işaretlenir.
+  //    Buraya yalnız kurulumu tamamlanmamış veritabanı gelir: kurulmuş bir veritabanı (canlı
+  //    dahil) uygulama içinden hiçbir yolla etiketlenemez. Kullanıcılardan ÖNCE yazılır:
+  //    yazılamazsa kurulum yarım kalmaz, baştan çalıştırılır.
+  if (veriBeyani() === 'test') {
+    const { error: etiketHatasi } = await admin
+      .from('app_settings')
+      .upsert({ key: ORTAM_ANAHTARI, value: 'test', updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    if (etiketHatasi) {
+      console.error('[kurulum] test etiketi yazılamadı:', etiketHatasi.message)
+      return NextResponse.json(
+        { error: 'Test veritabanı etiketi yazılamadı. Biraz sonra kurulumu yeniden çalıştırın.' },
+        { status: 500, headers: ONBELLEKSIZ },
+      )
+    }
+    ortamOnbelleginiTemizle()
+  }
 
   const results: Array<{ email: string; role: string; tempPassword: string }> = []
 

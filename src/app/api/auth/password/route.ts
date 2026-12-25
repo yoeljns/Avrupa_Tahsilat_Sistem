@@ -12,6 +12,8 @@ import { kapatmaCagrisi } from '@/lib/guvenlik/oturumKapat'
 import { isaretEslesir, isaretOku } from '@/lib/guvenlik/sifirlamaIsareti'
 import { sifreDenetle } from '@/lib/guvenlik/sifreKurali'
 import { jetonOturumu } from '@/lib/jeton'
+import { TUTARSIZ_ORTAM_ILETISI } from '@/lib/ortam'
+import { ortamTutarli } from '@/lib/ortamDogrula'
 import { createAdminSupabase } from '@/lib/supabase/admin'
 import { createServerSupabase } from '@/lib/supabase/server'
 
@@ -58,6 +60,8 @@ function altyapiHatasi(durum: number | undefined): boolean {
 }
 
 export async function POST(request: Request) {
+  // Bu uç apiSession kullanmaz; ortamı tutarsız yayında o da çalışmaz (bkz. ortamDogrula.ts)
+  if (!(await ortamTutarli())) return yanit(TUTARSIZ_ORTAM_ILETISI, 503)
   const o = await oturumDurumu()
   if (o.durum === 'hata') return yanit('Oturum doğrulanamadı. Biraz sonra yeniden deneyin.', 503)
   if (o.durum === 'yok') return yanit('Oturum bulunamadı. Yeniden giriş yapın.', 401)

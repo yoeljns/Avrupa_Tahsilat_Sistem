@@ -189,6 +189,26 @@ describe('ara katmanın kapsadığı adresler', () => {
     }
   })
 
+  it('alt yolu olan hiçbir adres resim uzantısıyla ara katmanı atlayamaz (köken denetimi, yazma kilidi)', () => {
+    for (const yol of [
+      '/tahsilat/api/invoices/1.png',
+      '/tahsilat/api/invoices/9b2e-41.svg',
+      '/tahsilat/api/payments/9b2e-41.ico',
+      '/tahsilat/api/recompute.webp',
+      '/tahsilat/API/invoices/1.png',
+      '/tahsilat/%61pi/invoices/1.jpg',
+      '/tahsilat/firmalar/9b2e-41.jpeg',
+      '/tahsilat/yonetim/denetim.gif',
+    ]) {
+      expect(kapsar(yol), yol).toBe(true)
+    }
+    // public/ altındaki dosyalar tek parçalıdır: kapsam dışında kalmaya devam eder
+    for (const dosya of readdirSync(join(DEPO, 'public'), { withFileTypes: true })) {
+      expect(dosya.isFile(), `public/${dosya.name}: alt klasördeki resim ara katmandan geçer (oturumsuz ziyaretçi girişe yollanır)`).toBe(true)
+      if (/\.(svg|png|jpg|jpeg|gif|webp|ico)$/.test(dosya.name)) expect(kapsar(`/tahsilat/${dosya.name}`), dosya.name).toBe(false)
+    }
+  })
+
   it('statik dosyalar ve önekin DIŞI kapsanmaz (önekin dışı bu uygulamanın değildir)', () => {
     for (const yol of [
       '/tahsilat/_next/static/chunks/a.js',

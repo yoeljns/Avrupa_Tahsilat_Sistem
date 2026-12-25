@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { cronSecret } from '@/lib/env'
 import { todayISO } from '@/lib/format'
 import { cronKarari, trGunBasiUtc } from '@/lib/geceHesabi'
+import { ortamDurumu } from '@/lib/ortamDogrula'
 import { runRecompute } from '@/lib/recompute'
 import { createAdminSupabase } from '@/lib/supabase/admin'
 
@@ -29,6 +30,13 @@ const ONBELLEKSIZ = { 'Cache-Control': 'no-store' }
 export async function GET(request: Request) {
   const karar = cronKarari(request.headers.get('authorization'), cronSecret(), new Date())
   if (karar === 'ret') return NextResponse.json({ error: 'Yetkisiz.' }, { status: 401, headers: ONBELLEKSIZ })
+
+  // Zamanlanmış iş canlı veriyi DEĞİŞTİRİR ve GET ile çağrılır: ara katmandaki yazma
+  // kilidi onu tutmaz. Canlı veriye bağlı önizlemede (ve ortamı tutarsız yayında) çalışmaz.
+  const ortam = await ortamDurumu()
+  if (ortam.yazma === 'kilitli') {
+    return NextResponse.json({ error: 'Zamanlanmış işler canlı veriye bağlı önizlemede çalışmaz.' }, { status: 403, headers: ONBELLEKSIZ })
+  }
 
   const admin = createAdminSupabase()
   const { data: guncel, error: kosuHatasi } = await admin.from('v_current_run').select('run_id').maybeSingle()

@@ -7,6 +7,7 @@ import { cspOlustur, nonceUret } from '@/lib/guvenlik/csp'
 import { genelKok } from '@/lib/guvenlik/genelKok'
 import { ayniKokIstegi } from '@/lib/guvenlik/kokDenetimi'
 import { OTURUM_CEREZI, jetonTazeMi, oturumCerezleri } from '@/lib/jeton'
+import { KILIT_ILETISI, YAYIN_BASLIGI, veriBeyani, yayinOrtami, yazmaKilitli } from '@/lib/ortam'
 
 // Her isteğin önünde çalışır (yalnız uygulamanın kendi yolu altında, /tahsilat; yollar
 // burada ÖNEKSİZ görünür: "/login", "/api/…"):
@@ -15,6 +16,10 @@ import { OTURUM_CEREZI, jetonTazeMi, oturumCerezleri } from '@/lib/jeton'
 //     görünür ("/%61pi/…" gibi yüzde-kodlu bir önek "/api" sayılmaz); kural yola
 //     bağlansaydı yönlendiricinin yolu nasıl çözdüğüne güvenmek gerekirdi. Sayfalar
 //     POST kabul etmez; uçların tamamı /api altındadır.
+//  1b. Yazma kilidi: canlı veriye bağlı bir ÖNİZLEME yayınında durum değiştiren her
+//     isteği reddeder (oturum açma ve kapama dışında). Önizleme canlı veriyi yalnız
+//     okur (bkz. lib/ortam.ts). İletilen her isteğe, burada görülen yayın türü başlık
+//     olarak yazılır; sunucu kendi gördüğüyle karşılaştırır (bkz. lib/ortamDogrula.ts).
 //  2. Sayfalar: yanıta İçerik Güvenlik Politikası (CSP) ekler; her yanıtın kendi
 //     nonce'u vardır, tarayıcı yalnız o nonce'u taşıyan betikleri çalıştırır.
 //  3. Oturum çerezlerini yeniler (HttpOnly) ve oturumsuz sayfa trafiğini /login'e yollar.
@@ -54,6 +59,12 @@ export async function middleware(request: NextRequest) {
     )
   }
 
+  // --- 1b) Yazma kilidi: önizleme canlı veriye yazmaz ---
+  const yayin = yayinOrtami()
+  if (yazmaKilitli({ method: request.method, yol, yayin, beyan: veriBeyani() })) {
+    return NextResponse.json({ error: KILIT_ILETISI, kod: 'yazma_kilitli' }, { status: 403, headers: { 'Cache-Control': 'no-store' } })
+  }
+
   // --- 2) CSP (yalnız sayfalar; /api dosya ve JSON yanıtlarına eklenmez) ---
   const nonce = isApi ? null : nonceUret()
   const csp = nonce ? cspOlustur({ nonce, gelistirme: process.env.NODE_ENV !== 'production', https }) : null
@@ -68,6 +79,9 @@ export async function middleware(request: NextRequest) {
       basliklar.set('x-nonce', nonce)
       basliklar.set('content-security-policy', csp)
     }
+    // Ara katmanın gördüğü yayın türü: sunucu kendi gördüğüyle karşılaştırır (kilit
+    // gerçekten uygulanıyor mu?). set(): istemcinin gönderdiği değer ezilir.
+    basliklar.set(YAYIN_BASLIGI, yayin)
     const yanit = NextResponse.next({ request: { headers: basliklar } })
     if (csp) yanit.headers.set('Content-Security-Policy', csp)
     // Uç yanıtları (JSON, dosya) kişiye özeldir: aradaki hiçbir önbellek (alan adının
@@ -154,6 +168,9 @@ export const config = {
   // Yollar ÖNEKSİZ yazılır; öneki çatı ekler. Kök ('/') AYRICA yazılmak zorundadır: önek
   // varken ikinci desen "/tahsilat/…" biçimine derlenir ve uygulamanın kökünü ("/tahsilat")
   // TUTMAZ; pano o zaman ara katmansız (CSP'siz, oturum tazelemesiz) sunulurdu.
+  // Resim uzantısıyla kapsam dışında kalan yalnız TEK parçalı adreslerdir ("/logo.svg":
+  // public/ altındaki dosyalar). Alt yolu olan hiçbir adres uzantısı yüzünden ara katmanı
+  // atlayamaz: "/api/invoices/<kimlik>.png" de köken denetiminden ve yazma kilidinden geçer.
   // Denetimi: src/lib/__tests__/adres.test.ts ("ara katmanın kapsadığı adresler").
-  matcher: ['/', '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)'],
+  matcher: ['/', '/((?!_next/static|_next/image|favicon.ico|[^/]+\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)'],
 }

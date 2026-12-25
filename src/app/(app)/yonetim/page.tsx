@@ -21,12 +21,14 @@ import Badge from '@/components/ui/Badge'
 import { buttonClass } from '@/components/ui/Button'
 import Card, { CardTitle } from '@/components/ui/Card'
 import PageHeader from '@/components/ui/PageHeader'
+import UydurmaVeriPaneli from '@/components/yonetim/UydurmaVeriPaneli'
 import { tamYol } from '@/lib/adres'
 import { isAdminRole, requireRole } from '@/lib/auth'
 import { alanEtiketi, islemEtiketi, kayitYazisi } from '@/lib/denetimEtiketleri'
 import { eur, trDateTime } from '@/lib/format'
 import { DAVRANISLAR, davranisOf } from '@/lib/kategoriMeta'
 import { tetikAdi } from '@/lib/kosuEtiketleri'
+import { ortamDurumu } from '@/lib/ortamDogrula'
 import { yonetimOzeti, type YonetimOzeti } from '@/lib/queries'
 import { renkOf } from '@/lib/renkler'
 import { createServerSupabase } from '@/lib/supabase/server'
@@ -140,6 +142,9 @@ export default async function YonetimGenelBakis() {
   }
   if (!ozet) return <MigrationNeeded />
 
+  // Uydurma veri düğmesi: yalnız doğrulanmış test veritabanında ve yalnız yöneticiye
+  const testOrtami = isAdminRole(session.role) && (await ortamDurumu()).veri === 'test'
+
   const saglik = saglikListesi(ozet)
   const sorunlu = saglik.filter((s) => s.sayi > 0).length
   const hesaptaki = ozet.kategoriler.filter((k) => k.acik > 0 || k.aktif)
@@ -161,6 +166,8 @@ export default async function YonetimGenelBakis() {
           </>
         }
       />
+
+      {testOrtami && <UydurmaVeriPaneli />}
 
       {/* Üst şerit */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

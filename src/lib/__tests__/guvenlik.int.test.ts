@@ -1211,6 +1211,9 @@ describe.skipIf(!SOCKET)('0011: güvenlik sıkılaştırması', () => {
         begin create role authenticator login noinherit; exception when duplicate_object or unique_violation then null; end;
       end if;
     end $do$`)
+    // Supabase'deki gibi: geçit rolü API rollerinin üyesidir (yoksa "set role service_role" yapamaz).
+    // Rol kümeye aittir, veritabanına değil: taze bir kümede üyelik burada kurulur (yinelenebilir).
+    await pool.query(`grant anon, authenticated, service_role to authenticator`)
     const c = await pool.connect()
     try {
       // doğrudan bağlantı (göç / SQL Editor): jeton yok, geçit yok

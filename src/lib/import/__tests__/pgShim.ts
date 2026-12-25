@@ -124,7 +124,9 @@ class QueryBuilder implements PromiseLike<Result> {
       .join(', ')
   }
 
-  private serialize(v: unknown): unknown {
+  /** `json`: hedef kolon json/jsonb ise PostgREST gibi HER değer JSON olarak kodlanır ('KONSINYE' → '"KONSINYE"'). */
+  private serialize(v: unknown, json = false): unknown {
+    if (json) return v === null || v === undefined ? null : JSON.stringify(v)
     if (v !== null && typeof v === 'object' && !(v instanceof Date) && !Array.isArray(v)) return JSON.stringify(v)
     if (Array.isArray(v) && v.some((x) => typeof x === 'object' && x !== null)) return JSON.stringify(v)
     return v
@@ -149,11 +151,12 @@ class QueryBuilder implements PromiseLike<Result> {
         }
       } else if (this.mode === 'insert' || this.mode === 'upsert') {
         if (this.insertRows.length === 0) return { data: [], error: null }
+        const jsonKol = await jsonKolonlari(this.pool, this.table)
         const cols = Array.from(new Set(this.insertRows.flatMap((r) => Object.keys(r))))
         const valuesSql = this.insertRows
           .map((row) => {
             const ph = cols.map((c) => {
-              params.push(this.serialize(row[c] === undefined ? null : row[c]))
+              params.push(this.serialize(row[c] === undefined ? null : row[c], jsonKol.has(c)))
               return `$${params.length}`
             })
             return `(${ph.join(', ')})`
@@ -169,8 +172,9 @@ class QueryBuilder implements PromiseLike<Result> {
         }
         if (this.returning) sql += ` RETURNING ${this.colList()}`
       } else if (this.mode === 'update') {
+        const jsonKol = await jsonKolonlari(this.pool, this.table)
         const sets = Object.entries(this.updateValues).map(([c, v]) => {
-          params.push(this.serialize(v === undefined ? null : v))
+          params.push(this.serialize(v === undefined ? null : v, jsonKol.has(c)))
           return `"${c}" = $${params.length}`
         })
         sql = `UPDATE public."${this.table}" SET ${sets.join(', ')}` + this.buildWhere(params)
@@ -199,6 +203,25 @@ class QueryBuilder implements PromiseLike<Result> {
   ): PromiseLike<T1 | T2> {
     return this.run().then(onfulfilled, onrejected)
   }
+}
+
+/** Tablonun json/jsonb kolonları (havuz başına bir kez sorulur). */
+const jsonKolonOnbellegi = new WeakMap<Pool, Map<string, Promise<Set<string>>>>()
+function jsonKolonlari(pool: Pool, tablo: string): Promise<Set<string>> {
+  let tablolar = jsonKolonOnbellegi.get(pool)
+  if (!tablolar) jsonKolonOnbellegi.set(pool, (tablolar = new Map()))
+  let kolonlar = tablolar.get(tablo)
+  if (!kolonlar) {
+    kolonlar = pool
+      .query<{ column_name: string }>(
+        `select column_name from information_schema.columns
+         where table_schema = 'public' and table_name = $1 and data_type in ('json', 'jsonb')`,
+        [tablo],
+      )
+      .then((r) => new Set(r.rows.map((x) => x.column_name)))
+    tablolar.set(tablo, kolonlar)
+  }
+  return kolonlar
 }
 
 /** Fonksiyon parametre tipleri (PostgREST gibi adlandırılmış argümanlar için). */

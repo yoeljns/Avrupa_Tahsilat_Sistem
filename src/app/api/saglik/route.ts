@@ -4,6 +4,7 @@ import { supabaseAnonKey, supabaseUrl } from '@/lib/env'
 import { excelSinamasi, pdfSinamasi } from '@/lib/export/belgeSinamasi'
 import { genelKok } from '@/lib/guvenlik/genelKok'
 import { istemciIp } from '@/lib/guvenlik/istemciIp'
+import { ortamDurumu } from '@/lib/ortamDogrula'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -115,9 +116,13 @@ export async function GET(request: Request) {
   }
 
   const enHizli = turlar.length > 0 ? Math.min(...turlar) : null
+  // Yayının türü, bağlı olduğu veri ve yazmanın açık olup olmadığı (sır taşımaz).
+  // Önizleme yayınlarında "yayin: onizleme, yazma: kilitli" görülmelidir (bkz. lib/ortam.ts).
+  const { yayin, veri, yazma } = await ortamDurumu()
   return NextResponse.json(
     {
       durum: hata || (belge && !(belge.excel.ok && belge.pdf.ok)) ? 'hata' : 'ok',
+      ortam: { yayin, veri, yazma },
       sunucu_bolgesi: bolge,
       veritabani_tur_ms: turlar,
       en_hizli_tur_ms: enHizli,
