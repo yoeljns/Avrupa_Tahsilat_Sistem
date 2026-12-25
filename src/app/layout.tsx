@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import GezinmeBekcisi from '@/components/GezinmeBekcisi'
 import OrtamSeridi from '@/components/OrtamSeridi'
 import './globals.css'
 
@@ -17,6 +18,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="tr">
       <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+        <GezinmeBekcisi />
         <OrtamSeridi />
         {children}
       </body>

@@ -448,6 +448,17 @@ npm run build        # üretim derlemesi
     (yazı tipi, betik, görsel) gerekiyorsa `src/lib/guvenlik/csp.ts` güncellenir.
   - Kullanıcıya dönen hata iletilerinde veritabanı / kimlik sunucusu ayrıntısı vermeyin; ayrıntı
     `console.error` ile sunucu günlüğüne yazılır.
+- **Gezinme bekçisi** (`src/components/GezinmeBekcisi.tsx`, `src/lib/gezinme/durtme.ts`,
+  `src/instrumentation-client.ts`): Next 15.5'in içindeki React'te, ekranın eski haliyle beklediği
+  geçişlerde (süzgeç düğmesi, ay seçimi, aynı bölümdeki sekme, kayıt sonrası `router.refresh()`)
+  "veri geldi" haberinin ekran çizimi sırasında kaybolduğu bir yarış var: tıklama hiçbir şey
+  yapmamış gibi kalır, kullanıcı başka bir şeye dokununca tamamlanır. Bekçi, bir ağ isteği
+  bittiğinde ve bir gezinme başladığında zararsız bir güncelleme yaparak askıdaki geçişi yeniden
+  denetir (ayrıntı dosyanın başında). **Kaldırmayın.** Next / React yükseltmesinden sonra hâlâ
+  gerekli mi diye şöyle bakılır: kök yerleşimden (`src/app/layout.tsx`) `<GezinmeBekcisi />`
+  satırını çıkarın, `npm run build && npm start`, Konsinye'de sayfayı her seferinde yenileyip bir
+  kategori düğmesine 20 kez tıklayın. Adres ve tablo her seferinde değişiyorsa bekçi (üç dosya ve
+  `gezinme.test.ts`) silinebilir; bir kez bile değişmiyorsa kalır.
 - Para hesapları EUR **tam kuruş (cent) tamsayısıyla** yapılır; TL tutarlar bilgi amaçlıdır.
 - Mutabakat sürümlüdür: her hesap yeni `recon_run` altına yazılır, sonra işaretçi çevrilir —
   yarım sonuç asla görünmez. Motor deterministiktir (aynı veri → aynı tahsis).
