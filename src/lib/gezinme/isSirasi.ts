@@ -22,8 +22,8 @@
  * NE YAPAR
  * Süren iş varken gelen her işte (1) kuyruğun gerçek sonunu bulup kaydı düzeltir, (2) önüne geçilen
  * işlerin sonucunu, çalıştıklarında ekrana ayrıca verir, (3) iptal edilen yenilemeyi yeni sayfa
- * ekrana geldikten sonra yeniden yaptırır. İşlerin sırasına ve içeriğine karışmaz; süren iş yoksa
- * Next'in olağan yolu aynen işler.
+ * ekrana geldikten sonra yeniden yaptırır (başarısız olursa yok sayar). İşlerin sırasına ve içeriğine
+ * karışmaz; süren iş yoksa Next'in olağan yolu aynen işler.
  *
  * NASIL TAKILIR
  * gecYanit.ts gibi: next.config.ts, Next'in açılışta çağırdığı `./components/app-router-instance`
@@ -37,14 +37,23 @@ import {
   type DispatchStatePromise,
 } from 'next/dist/client/components/app-router-instance'
 import type { ReducerActions } from 'next/dist/client/components/router-reducer/router-reducer-types'
+import { GEZINME_BASLADI } from './durtme'
 
 /**
- * İptal edilen yenileme, sıra arka arkaya iki bakışta boşsa yeniden verilir; bakış aralığı (ms).
- * Hemen verilmez: ekran o zaman yenilemenin sözünü beklerdi, yeni sayfanın iskeleti görünmez,
- * tıklama sunucu yanıtlayana kadar olmamış gibi dururdu (Next'in `needsRefresh` işareti böyle yapar).
- * Gezinme bekçisine ayrıca işaret verilmez (./yenile.ts): araya giren tıklamanın dürtmeleri sürüyordur.
+ * İptal edilen yenileme, sıra boş ve yeni sayfa EKRANDAYSA yeniden verilir; buna bu aralıkla bakılır (ms).
+ * Daha erken verilmez: ekran yenilemenin sözünü beklerdi. Sıra boş diye verilirse yeni sayfanın gelmiş
+ * verisi bile yenilemenin arkasında kalır; hemen verilirse (Next'in `needsRefresh` işareti böyle yapar)
+ * iskelet de görünmez, tıklama sunucu yanıtlayana kadar olmamış gibi dururdu.
  */
 export const TELAFI_ARALIGI_MS = 50
+
+/**
+ * Yönlendiricinin son sayfası içeriğiyle ekranda mı? Next adres çubuğunu, sayfa ekrana gelirken yazar
+ * (aynı sayfanın iki süzgeci arasında iskelet çıkmaz, bunu yalnız adres gösterir); veri beklenirken
+ * duran iskeletlerde (loading.tsx) `aria-busy` vardır.
+ */
+const ekranda = (adres: string) =>
+  location.pathname + location.search === adres.split('#')[0] && !document.querySelector('[aria-busy="true"]')
 
 /** Süren iş ve arkasında bekleyenler, çalışacakları sırayla. */
 function siradakiler(kuyruk: AppRouterActionQueue): ActionQueueNode[] {
@@ -71,11 +80,19 @@ export function createMutableActionQueue(...girdi: Parameters<typeof nextinKuyru
   }
 
   let telafi: ReturnType<typeof setTimeout> | undefined
-  const telafiEt = (yenileme: ReducerActions, setState: DispatchStatePromise, bostu = false) => {
+  const telafiEt = (yenileme: ReducerActions, setState: DispatchStatePromise) => {
     telafi = setTimeout(() => {
-      const bos = !kuyruk.pending
-      if (bos && bostu) kuyruk.dispatch(yenileme, setState)
-      else telafiEt(yenileme, setState, bos)
+      if (kuyruk.pending || !ekranda(kuyruk.state.canonicalUrl)) return telafiEt(yenileme, setState)
+      // Yalnız bu iş için: Next başarısız yenilemeyi tam sayfa yüklemesine çevirir. Bunu kullanıcı
+      // istemedi; başarısız olursa açık sayfası (yazdığı metinle) olduğu gibi kalır.
+      const isle = kuyruk.action
+      kuyruk.action = async (durum, is) => {
+        const yeni = await isle(durum, is)
+        return yeni.pushRef.mpaNavigation ? durum : yeni
+      }
+      dispatchEvent(new Event(GEZINME_BASLADI)) // gezinme bekçisine işaret (bkz. ./yenile.ts)
+      kuyruk.dispatch(yenileme, setState) // sıra boş: iş burada başlar
+      kuyruk.action = isle
     }, TELAFI_ARALIGI_MS)
   }
 

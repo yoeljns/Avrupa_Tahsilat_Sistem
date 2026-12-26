@@ -779,7 +779,11 @@ npm run build        # üretim derlemesi
     adres ve geçmiş değişmez. Terk edilen sayfaya dönülürse verisi yeniden istenir. `isSirasi.ts`: yeni
     tıklama süren işi iptal edince kuyruğun sonunu gösteren kaydı düzeltir (ardından gelen yanıt
     kaybolmaz), önüne geçilen işlerin sonucunu ekrana ayrıca verir, iptal edilen yenilemeyi yeni sayfa
-    göründükten sonra yeniden yaptırır. İşlerin sırasına ve içeriğine karışmaz.
+    içeriğiyle göründükten sonra yeniden yaptırır (daha erken verilse o sayfanın gelmiş verisi
+    yenilemenin arkasında beklerdi; bu yenileme başarısız olursa yok sayılır, açık sayfa baştan
+    yüklenmez). İşlerin sırasına ve içeriğine karışmaz.
+  - **İskeletlerde (`loading.tsx`) `aria-busy="true"` bulunmalı:** sayfanın içeriğiyle göründüğü,
+    iskeletin kalkmasından ve adres çubuğundan anlaşılır (`gecYanit.test.ts` denetler).
   - **Atılan yanıtı "dönülürse hazır olsun" diye belleğe koymayın.** Denendi: sayfanın bellekteki yeri
     bu arada silinmişse (firma kartına tıkla → hemen Geri → süzgeç → Pano) Next veriyi bir üst bölüme
     yazdı, Pano'nun yerinde firma kartı durdu.
@@ -806,9 +810,10 @@ npm run build        # üretim derlemesi
     | sorumlu atanırken Firmalar'ı aç: eski liste | 6 denemede 6 | 6 denemede 0 |
     | rastgele gezinme: yanlış sayfa ya da donan ekran | 92 turda 27 | 294 turda 0 |
 
-  - **Bunun yerine her sayfaya ayrı `loading.tsx` koymayın:** Next o zaman geç yanıtı atar ama
-    sayfayı "verisi istendi" diye bırakır; ikinci belirti (ayrı `loading.tsx`'i olan firma kartında
-    görülen) bütün sayfalara yayılırdı.
+  - **Bunun yerine her sayfaya ayrı `loading.tsx` koymayın:** Next o zaman başka sayfaya ait geç yanıtı
+    atar ama o sayfayı "verisi istendi" diye bırakır; ikinci belirti (ayrı `loading.tsx`'i olan firma
+    kartında görülen) bütün sayfalara yayılırdı. Aynı sayfanın iki süzgeci arasında ise yanıtı yine
+    atmaz: yanlış tablo gelmeyi sürdürürdü.
   - **Next yükseltilince** `gecYanit.test.ts` iki yerden konuşur. *Sürüm testi* her yükseltmede düşer.
     Adı *"Next'in kendi …"* diye başlayan testler ise Next o hatayı düzelttiyse düşer: *indirgeyicisi*
     testlerinin hepsi düşerse `gecYanit.ts`, *kuyruğu* testlerinin hepsi düşerse `isSirasi.ts` silinir

@@ -4,7 +4,7 @@
  * Testler Next'in KENDİ indirgeyicisi ve iş kuyruğuyla çalışır: hem hataların kurulu sürümde var
  * olduğunu, hem düzeltmenin olağan gezinmeye karışmadığını gösterir. Veriler uydurmadır.
  */
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -32,6 +32,7 @@ import type { AppRouterState, ReducerActions, ServerPatchAction } from 'next/dis
 import type { CacheNode } from 'next/dist/shared/lib/app-router-context.shared-runtime'
 import type { CacheNodeSeedData, FlightRouterState, Segment } from 'next/dist/server/app-render/types'
 import { GEC_YANIT_NEXT_SURUMU, YERINE_KONANLAR } from '@/lib/gezinme/catiSurumu'
+import { GEZINME_BASLADI } from '@/lib/gezinme/durtme'
 import { ayniSayfa, serverPatchReducer } from '@/lib/gezinme/gecYanit'
 import { TELAFI_ARALIGI_MS, createMutableActionQueue } from '@/lib/gezinme/isSirasi'
 
@@ -233,13 +234,15 @@ describe('geç yanıt: açık sayfada daha yeni veri var', () => {
 })
 
 describe('geç yanıt: sayfa terk edilmiş', () => {
-  it('ekran, adres, geçmiş ve kaydırma değişmez; açık sayfanın içeriği aynı nesnedir', () => {
+  it('ekran, adres, geçmiş ve kaydırma değişmez: durum aynı nesnedir (yeni nesnede Next adresi yeniden yazardı, #bölüm silinirdi)', () => {
     const s = borclardayken()
-    const sonuc = isle(s, yanit(FIRMALAR, ['firmalar'], 'FİRMALAR'))
-    for (const ad of ['tree', 'canonicalUrl', 'nextUrl', 'pushRef', 'focusAndScrollRef', 'prefetchCache'] as const)
-      expect(sonuc[ad], ad).toBe(s[ad])
-    // Aynı nesne: React açık sayfayı yeniden kurmaz (yazılan metin, açık pencere, kaydırma kalır)
-    expect(alt(sonuc.cache, '(app)', 'borclar')).toBe(alt(s.cache, '(app)', 'borclar'))
+    expect(isle(s, yanit(FIRMALAR, ['firmalar'], 'FİRMALAR'))).toBe(s)
+  })
+
+  it('açık sayfa kendi verisini beklerken de öyledir', () => {
+    const s = durum(BORCLAR, '/tahsilat/borclar', { borclar: dugum(null), firmalar: dugum(null) })
+    expect(isle(s, yanit(FIRMALAR, ['firmalar'], 'FİRMALAR'))).toBe(s)
+    expect(alt(s.cache, '(app)', 'borclar').lazyData).not.toBeNull()
   })
 
   it('yanıt belleğe yazılmaz; sayfaya dönülünce verisi yeniden istenir', () => {
@@ -314,6 +317,9 @@ describe('geç yanıt: sayfa terk edilmiş', () => {
     const sonuc = isle(s, yanit(bayiler, ['yonetim'], 'YÖNETİM ÇERÇEVESİ'))
     expect(sonuc.cache).not.toBe(s.cache) // React'in yeniden bakması için kök düğüm yenidir
     expect(alt(sonuc.cache, '(app)', 'yonetim').lazyData).toBeNull()
+    for (const ad of ['tree', 'canonicalUrl', 'nextUrl', 'pushRef', 'focusAndScrollRef', 'prefetchCache'] as const)
+      expect(sonuc[ad], ad).toBe(s[ad])
+    // Aynı nesne: React açık sayfayı yeniden kurmaz (yazılan metin, açık pencere, kaydırma kalır)
     expect(alt(sonuc.cache, '(app)', 'yonetim', 'kurallar')).toBe(kuralSayfasi)
   })
 })
@@ -342,16 +348,20 @@ describe('geç yanıt: aynı sayfa mı', () => {
 
 /**
  * Kuyruğu, işleri testin bitirdiği bir indirgeyiciyle kurar. `ekran`: React'in son aldığı değer;
- * Next bir iş başlarken onun sözünü verir, söz tutulmazsa ekran donar.
+ * Next bir iş başlarken onun sözünü verir, söz tutulmazsa ekran donar. Her sonuç, işinin adını
+ * `nextUrl` alanında taşır; adresi (gerçekte olduğu gibi) yalnız tıklama ve "Geri" değiştirir.
  */
 function kuyrukKur(kur: typeof nextinKuyrugu) {
   const kuyruk = kur(borclardayken(), null)
   const calisan: string[] = []
-  const bitir = new Map<string, () => void>()
+  const bitir = new Map<string, (basarisiz: boolean) => void>()
   const ad = (is: ReducerActions) => (is as unknown as { ad: string }).ad
   kuyruk.action = (durum, is) => {
     calisan.push(ad(is))
-    return new Promise((bitti) => bitir.set(ad(is), () => bitti({ ...durum, canonicalUrl: ad(is) })))
+    const canonicalUrl = is.type === 'navigate' || is.type === 'restore' ? ad(is) : durum.canonicalUrl
+    return new Promise((bitti) =>
+      bitir.set(ad(is), (basarisiz) => bitti({ ...durum, canonicalUrl, nextUrl: ad(is), pushRef: { ...durum.pushRef, mpaNavigation: basarisiz } })),
+    )
   }
   let ekran: unknown = null
   const sozler = new Map<string, unknown>()
@@ -360,9 +370,10 @@ function kuyrukKur(kur: typeof nextinKuyrugu) {
     sozler.set(isAdi, ekran)
   }
   const nefes = () => new Promise((r) => setImmediate(r))
-  const adresi = async (deger: unknown) => {
-    const son = await Promise.race([deger as Promise<AppRouterState>, nefes().then(() => 'dondu' as const)])
-    return son === 'dondu' ? son : son.canonicalUrl
+  const durumu = (deger: unknown) => Promise.race([deger as Promise<AppRouterState>, nefes().then(() => 'dondu' as const)])
+  const isi = async (deger: unknown) => {
+    const son = await durumu(deger)
+    return son === 'dondu' ? son : son.nextUrl
   }
   return {
     calisan,
@@ -370,14 +381,16 @@ function kuyrukKur(kur: typeof nextinKuyrugu) {
     geri: (isAdi: string) => gonder('restore', isAdi),
     yenile: (isAdi: string) => gonder('refresh', isAdi),
     yanitGeldi: (isAdi: string) => gonder('server-patch', isAdi),
-    async bitsin(isAdi: string) {
-      bitir.get(isAdi)!()
+    async bitsin(isAdi: string, basarisiz = false) {
+      bitir.get(isAdi)!(basarisiz)
       await nefes()
     },
-    /** Ekranda görünen adres; ekran bitmeyecek bir işi bekliyorsa "dondu". */
-    ekranda: () => adresi(ekran),
-    /** Next'in o iş için verdiği söz: tutulduysa adres, tutulmadıysa "dondu". */
-    sozu: (isAdi: string) => adresi(sozler.get(isAdi)),
+    /** Ekrandaki sonucu üreten iş; ekran bitmeyecek bir işi bekliyorsa "dondu". */
+    ekranda: () => isi(ekran),
+    /** Next'e "sayfayı baştan yükle" dedirtiyor mu? (başarısız istek) */
+    bastanYukleniyor: async () => ((await durumu(ekran)) as AppRouterState).pushRef.mpaNavigation,
+    /** Next'in o iş için verdiği söz: tutulduysa işin adı, tutulmadıysa "dondu". */
+    sozu: (isAdi: string) => isi(sozler.get(isAdi)),
   }
 }
 
@@ -499,101 +512,193 @@ describe('iş kuyruğu: yeni tıklamanın önüne geçtiği işler', () => {
 })
 
 describe('iş kuyruğu: iptal edilen yenileme (kayıttan hemen sonra tıklama)', () => {
-  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
-  afterEach(() => void vi.useRealTimers())
-  /** Telafinin "sıra boş mu?" diye bakacağı kadar süre geçer. */
+  /** Tarayıcıda görünen: adres çubuğu (Next onu, sayfa ekrana gelirken yazar) ve iskelet. */
+  const tarayici = { adres: '', iskelet: false }
+  const isaretler: string[] = []
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    Object.assign(tarayici, { adres: '/tahsilat/borclar', iskelet: false })
+    isaretler.length = 0
+    const url = () => new URL(tarayici.adres, 'https://ornek.test')
+    vi.stubGlobal('location', { get pathname() { return url().pathname }, get search() { return url().search } })
+    vi.stubGlobal('document', { querySelector: (secici: string) => (tarayici.iskelet && secici === '[aria-busy="true"]' ? {} : null) })
+    vi.stubGlobal('dispatchEvent', (olay: Event) => isaretler.push(olay.type))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+  /** Telafinin "yeni sayfa ekranda mı?" diye bakacağı kadar süre geçer. */
   const bakis = (kere: number) => vi.advanceTimersByTime(TELAFI_ARALIGI_MS * kere)
+  /** İş biter ve React sonucunu çizer. */
+  const gorunsun = async (k: ReturnType<typeof kuyrukKur>, adres: string, iskelet = false) => {
+    await k.bitsin(adres)
+    Object.assign(tarayici, { adres, iskelet })
+  }
 
   // DÜŞERSE Next hatayı düzeltmiş olabilir: README → "Geç yanıt" → "Next yükseltilince".
   it("Next'in kendi kuyruğu: yenileme iptal oluyor, bir daha yapılmıyor", async () => {
     const k = kuyrukKur(nextinKuyrugu)
-    k.yenile('kayıt sonrası')
-    k.tikla('A')
-    await k.bitsin('A')
+    k.yenile('Y')
+    k.tikla('/a')
+    await gorunsun(k, '/a')
     bakis(20)
-    expect(k.calisan).toEqual(['kayıt sonrası', 'A'])
+    expect(k.calisan).toEqual(['Y', '/a'])
   })
 
   it('düzeltmeyle yeni sayfa ekrana geldikten sonra yeniden yapılır (tıklama da "Geri" de)', async () => {
     for (const yol of ['tikla', 'geri'] as const) {
       const k = kuyrukKur(createMutableActionQueue)
-      k.yenile('kayıt sonrası')
-      k[yol]('A')
-      await k.bitsin('A')
+      k.yenile('Y')
+      k[yol]('/a')
+      await gorunsun(k, '/a')
+      expect(await k.ekranda()).toBe('/a') // yeni sayfa, yenileme beklenmeden görünür
+      expect(k.calisan).toEqual(['Y', '/a'])
       bakis(1)
-      expect(await k.ekranda()).toBe('A') // yeni sayfa, yenileme beklenmeden görünür
-      expect(k.calisan).toEqual(['kayıt sonrası', 'A'])
-      bakis(1)
-      expect(k.calisan).toEqual(['kayıt sonrası', 'A', 'kayıt sonrası'])
-      await k.bitsin('kayıt sonrası')
-      expect(await k.ekranda()).toBe('kayıt sonrası')
+      expect(k.calisan).toEqual(['Y', '/a', 'Y'])
+      await k.bitsin('Y')
+      expect(await k.ekranda()).toBe('Y')
     }
   })
 
-  it('yeni sayfa hâlâ bekleniyorsa yenileme de bekler: önce o sayfa ekrana gelir', async () => {
+  it('tıklamanın işi sürerken bekler: ekranda daha eski sayfa var', async () => {
     const k = kuyrukKur(createMutableActionQueue)
     k.yenile('Y')
-    k.tikla('kart') // önden istenmemiş sayfa: yanıtı gecikir
+    k.tikla('/kart') // önden istenmemiş sayfa: yanıtı gecikir
     bakis(20)
-    expect(k.calisan).toEqual(['Y', 'kart'])
-    await k.bitsin('kart')
+    expect(k.calisan).toEqual(['Y', '/kart'])
+    await gorunsun(k, '/kart')
     bakis(1)
-    expect(await k.ekranda()).toBe('kart')
-    expect(k.calisan).toEqual(['Y', 'kart'])
+    expect(k.calisan).toEqual(['Y', '/kart', 'Y'])
+  })
+
+  it('yeni sayfa iskeletteyken bekler: içeriği yenilemenin arkasında kalmaz', async () => {
+    const k = kuyrukKur(createMutableActionQueue)
+    k.yenile('Y')
+    k.tikla('/raporlar')
+    await gorunsun(k, '/raporlar', true)
+    bakis(20)
+    expect(k.calisan).toEqual(['Y', '/raporlar'])
+    k.yanitGeldi("Raporlar'ın verisi")
+    expect(k.calisan).toEqual(['Y', '/raporlar', "Raporlar'ın verisi"]) // hemen işlenir
+    await k.bitsin("Raporlar'ın verisi")
+    bakis(20) // veri geldi, React daha çizmedi
+    expect(k.calisan).toHaveLength(3)
+  })
+
+  it('aynı sayfanın başka süzgeci: iskelet çıkmaz, adres çubuğu değişene kadar bekler', async () => {
+    const k = kuyrukKur(createMutableActionQueue)
+    k.yenile('Y')
+    k.tikla('/tahsilat/borclar?taraf=PESIN')
+    await k.bitsin('/tahsilat/borclar?taraf=PESIN')
+    bakis(20) // ekranda hâlâ eski süzgecin tablosu
+    expect(k.calisan).toHaveLength(2)
+    tarayici.adres = '/tahsilat/borclar?taraf=PESIN'
     bakis(1)
-    expect(k.calisan).toEqual(['Y', 'kart', 'Y'])
+    expect(k.calisan).toEqual(['Y', '/tahsilat/borclar?taraf=PESIN', 'Y'])
+  })
+
+  it('sayfa içi bağlantı (#bölüm) sayfayı değiştirmez: beklenmez', async () => {
+    for (const [yonlendiricide, cubukta] of [['/yardim', '/yardim#giris'], ['/yardim?a=1#giris', '/yardim?a=1']]) {
+      const k = kuyrukKur(createMutableActionQueue)
+      k.yenile('Y')
+      k.tikla(yonlendiricide)
+      await k.bitsin(yonlendiricide)
+      tarayici.adres = cubukta
+      bakis(1)
+      expect(k.calisan).toEqual(['Y', yonlendiricide, 'Y'])
+    }
+  })
+
+  it('telafi yenilemesi başarısız olursa açık sayfa olduğu gibi kalır, baştan yüklenmez', async () => {
+    const k = kuyrukKur(createMutableActionQueue)
+    k.yenile('Y')
+    k.tikla('/a')
+    await gorunsun(k, '/a')
+    bakis(1)
+    await k.bitsin('Y', true)
+    expect(await k.ekranda()).toBe('/a')
+    expect(await k.bastanYukleniyor()).toBe(false)
+    // Kullanıcının kendi yenilemesi başarısızsa Next'in yaptığı aynen kalır
+    k.yenile('Z')
+    await k.bitsin('Z', true)
+    expect(await k.bastanYukleniyor()).toBe(true)
+  })
+
+  it('gezinme bekçisine, yenileme yeniden verilirken bir kez işaret gönderilir', async () => {
+    const k = kuyrukKur(createMutableActionQueue)
+    k.yenile('Y')
+    k.tikla('/a')
+    bakis(5)
+    await gorunsun(k, '/a')
+    expect(isaretler).toEqual([])
+    bakis(1)
+    await k.bitsin('Y')
+    bakis(20)
+    expect(isaretler).toEqual([GEZINME_BASLADI])
   })
 
   it('telafi yenilemesi de iptal olursa yeniden yapılır; bitince yinelenmez', async () => {
     const k = kuyrukKur(createMutableActionQueue)
     k.yenile('Y')
-    k.tikla('A')
-    await k.bitsin('A')
-    bakis(2)
-    k.tikla('B') // telafi yenilemesi sürerken
-    await k.bitsin('B')
-    bakis(2)
+    k.tikla('/a')
+    await gorunsun(k, '/a')
+    bakis(1)
+    k.tikla('/b') // telafi yenilemesi sürerken
+    await gorunsun(k, '/b')
+    bakis(1)
     await k.bitsin('Y')
-    k.tikla('C')
-    await k.bitsin('C')
+    k.tikla('/c')
+    await gorunsun(k, '/c')
     bakis(20)
-    expect(k.calisan).toEqual(['Y', 'A', 'Y', 'B', 'Y', 'C'])
+    expect(k.calisan).toEqual(['Y', '/a', 'Y', '/b', 'Y', '/c'])
   })
 
-  it('arka arkaya tıklamalar telafiyi unutturmaz', async () => {
+  it('arka arkaya tıklamalar telafiyi unutturmaz: son sayfa beklenir', async () => {
     const k = kuyrukKur(createMutableActionQueue)
     k.yenile('Y')
-    k.tikla('A')
-    await k.bitsin('A')
+    k.tikla('/a')
+    await k.bitsin('/a')
+    k.tikla('/b')
     bakis(1)
-    k.tikla('B')
+    k.tikla('/c')
+    tarayici.adres = '/a' // a'nın çizimi bitti ama artık son sayfa o değil
+    await k.bitsin('/c')
+    bakis(3)
+    expect(k.calisan).toEqual(['Y', '/a', '/b', '/c'])
+    tarayici.adres = '/c'
     bakis(1)
-    k.tikla('C')
-    await k.bitsin('C')
-    bakis(2)
-    expect(k.calisan).toEqual(['Y', 'A', 'B', 'C', 'Y'])
+    expect(k.calisan).toEqual(['Y', '/a', '/b', '/c', 'Y'])
   })
 
   it('arada başka bir yenileme yapıldıysa telafiye gerek kalmaz', async () => {
     const k = kuyrukKur(createMutableActionQueue)
     k.yenile('1')
-    k.tikla('A')
-    await k.bitsin('A')
+    k.tikla('/a')
+    await gorunsun(k, '/a')
     k.yenile('2')
     await k.bitsin('2')
     bakis(20)
-    expect(k.calisan).toEqual(['1', 'A', '2'])
+    expect(k.calisan).toEqual(['1', '/a', '2'])
   })
 
   it('sırada bekleyen yenileme iptal olmaz: tıklamadan sonra bir kez yapılır, sonucu ekrana ulaşır', async () => {
     const k = kuyrukKur(createMutableActionQueue)
-    k.tikla('A')
-    k.yenile('Y') // A sürerken: sırada bekler
-    k.tikla('B') // Y'nin önüne geçer; iptal edilen A yeniden yapılmaz
-    for (const ad of ['B', 'Y']) await k.bitsin(ad)
+    k.tikla('/a')
+    k.yenile('Y') // a sürerken: sırada bekler
+    k.tikla('/b') // Y'nin önüne geçer; iptal edilen a yeniden yapılmaz
+    await gorunsun(k, '/b')
+    await k.bitsin('Y')
     bakis(20)
-    expect(k.calisan).toEqual(['A', 'B', 'Y'])
+    expect(k.calisan).toEqual(['/a', '/b', 'Y'])
     expect(await k.ekranda()).toBe('Y')
+  })
+
+  it('bütün iskeletlerde aria-busy vardır (telafi, sayfanın geldiğini bundan anlar)', () => {
+    const uygulamaKoku = join(KOK, 'src/app')
+    const iskeletler = readdirSync(uygulamaKoku, { recursive: true, encoding: 'utf8' }).filter((d) => d.endsWith('loading.tsx'))
+    expect(iskeletler.length).toBeGreaterThan(0)
+    for (const dosya of iskeletler) expect(readFileSync(join(uygulamaKoku, dosya), 'utf8'), dosya).toContain('aria-busy="true"')
   })
 })
 

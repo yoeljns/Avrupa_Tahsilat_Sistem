@@ -21,7 +21,7 @@
  * Next'in indirgeyicisinin önüne iki soru koyar.
  *   - Yanıt, şu an açık olan sayfa için mi istendi? Değilse yanıt atılır; ekran, adres ve geçmiş
  *     değişmez. Terk edilen sayfanın bellekteki "verisi istendi" işareti kaldırılır: o sayfaya
- *     dönülürse veri yeniden istenir.
+ *     dönülürse (ya da açık sayfa da o veriyi bekliyorsa) veri yeniden istenir.
  *   - Açık sayfada bundan sonra istenmiş veri mi duruyor? Öyleyse yanıt yine atılır.
  *   - Bunların dışında iş olduğu gibi Next'e bırakılır (her zamanki gezinme).
  *
@@ -63,6 +63,14 @@ function bekleyeniSerbestBirak(dugum: CacheNode, [, altlar]: FlightRouterState):
   }
 }
 
+/** Ağacın yolunda, işareti kaldırılmış (yeniden istenecek) bölüm var mı? */
+function yenidenIstenecekVar(dugum: CacheNode, [, altlar]: FlightRouterState): boolean {
+  return Object.keys(altlar).some((ad) => {
+    const alt = dugum.parallelRoutes.get(ad)?.get(createRouterCacheKey(altlar[ad][0]))
+    return !!alt && ((alt.rsc === null && alt.lazyData === null) || yenidenIstenecekVar(alt, altlar[ad]))
+  })
+}
+
 /** Sayfanın verisi bellekte eksiksiz duruyor ve `istendi` anından SONRA istenmiş mi? */
 function dahaYeniVar(dugum: CacheNode, [, altlar]: FlightRouterState, istendi: number): boolean {
   const adlar = Object.keys(altlar)
@@ -79,6 +87,8 @@ export function serverPatchReducer(state: ReadonlyReducerState, action: ServerPa
     return dahaYeniVar(state.cache, state.tree, action.navigatedAt) ? state : nextinIndirgeyicisi(state, action)
 
   bekleyeniSerbestBirak(state.cache, action.previousTree)
-  // Kök düğümün kopyası: açık sayfa aynı yanıtı bekleyen ortak bir bölümün altındaysa yeniden bakar.
-  return { ...state, cache: { ...state.cache } }
+  // Açık sayfa, atılan yanıtı bekleyen ortak bir bölümün altındaysa: kök düğümün kopyası, React'in yeniden
+  // bakıp veriyi istemesi içindir. Gerekmedikçe yeni nesne verilmez: Next her yeni durumda adresi yeniden
+  // yazar, sayfa içi bağlantının #bölümü adresten silinirdi.
+  return yenidenIstenecekVar(state.cache, state.tree) ? { ...state, cache: { ...state.cache } } : state
 }
