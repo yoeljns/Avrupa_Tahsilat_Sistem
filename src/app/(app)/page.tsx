@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import MigrationNeeded, { gocEksikMi } from '@/components/MigrationNeeded'
+import AcilTakip from '@/components/pano/AcilTakip'
 import RecomputeButton from '@/components/RecomputeButton'
 import StatCard from '@/components/StatCard'
 import { BorcAyrintisiSaglayici, GecikmisDugmesi, type AyrintiIstegi } from '@/components/takvim/BorcAyrintisi'
@@ -7,6 +8,7 @@ import { isStaffRole, requireUser } from '@/lib/auth'
 import { borclarAdresi } from '@/lib/borclar/adres'
 import { eur, todayISO, trDate, trDateTime } from '@/lib/format'
 import { tetikAdi } from '@/lib/kosuEtiketleri'
+import { acilAyarOku, acilDurumu, acilModeli } from '@/lib/pano/acilTakip'
 import { panoKategoriMeta, panoVadeKartlari } from '@/lib/pano/vadeKartlari'
 import { panoOzeti, veriTazeligi, type PanoOzeti, type VeriTazeligi } from '@/lib/queries'
 import { renkOf } from '@/lib/renkler'
@@ -89,6 +91,11 @@ export default async function DashboardPage() {
     vadeSon: null,
     beklenen: vade.gecikmis.tutar,
   }
+
+  // Acil takip: üyelik, sıra ve rozetler burada hesaplanır; tarayıcıya yalnız çizilecek satırlar gider
+  const acilAyar = acilAyarOku(ozet.acil?.ayar)
+  const acil = acilModeli(ozet.acil?.firmalar ?? [], bugun, acilAyar)
+  const acilHali = acilDurumu(ozet.acil, session.role, acil.gorunumler.tumu.toplam > 0)
 
   // Sağlayıcı döküm penceresini taşır: GecikmisDugmesi onun ALTINDA değilse düz yazı çizer
   // (tıklanmaz). Kategori rozetleri Pano özetinin kendi listesinden (ikinci veritabanı turu yok).
@@ -176,6 +183,13 @@ export default async function DashboardPage() {
           </Link>
         )}
       </div>
+
+      {/* 0013 göçü yoksa bölüm yerine yönetim rollerine tek satırlık not; Pano'nun gerisi çalışır */}
+      {acilHali !== 'goc' ? (
+        <AcilTakip durum={acilHali} model={acil} ayar={acilAyar} bugun={bugun} veriEski={taze?.eski ? { gun: taze.odemeYasi } : null} />
+      ) : (
+        staff && <p className="mt-4 text-xs text-slate-500">Acil takip için veritabanı güncellemesi gerekli (0013).</p>
+      )}
 
       {kartlar.length > 0 && (
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

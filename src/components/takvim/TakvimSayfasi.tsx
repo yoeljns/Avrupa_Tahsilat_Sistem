@@ -3,11 +3,12 @@ import Link from 'next/link'
 import MigrationNeeded, { gocEksikMi } from '@/components/MigrationNeeded'
 import IndirDugmesi from '@/components/ui/IndirDugmesi'
 import { isStaffRole, requireUser } from '@/lib/auth'
-import { TARAFLAR, TARAF_ADI, borclarSuzgeciOku, type Arama, type BorcTarafi } from '@/lib/borclar/adres'
+import { TARAFLAR, TARAF_ADI, borclarAcilisiOku, borclarSuzgeciOku, type Arama, type BorcTarafi } from '@/lib/borclar/adres'
 import { ikiTarafVar, kapsamSozu, kutuKirilimi, type KutuKirilimi } from '@/lib/borclar/ekran'
 import { yasAraligi, type YasDilimi } from '@/lib/borclar/gecikmeDokumu'
 import { eur, monthOf, todayISO, trMonth } from '@/lib/format'
 import { kategoriEtiketi } from '@/lib/kategoriMeta'
+import { acilAyarOku } from '@/lib/pano/acilTakip'
 import { takvim, type TakvimAyTarafOzeti, type TakvimTarafOzeti, type TakvimVerisi } from '@/lib/queries'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { ayAraligi } from '@/lib/takvim'
@@ -235,7 +236,18 @@ export default async function TakvimSayfasi({ arama }: { arama: Arama }) {
       <KategoriSuzgeci ay={ay} kategoriler={veri.kategoriler_tum} seciliTaraf={taraf} seciliKategori={kategori} etiket={etiket} meta={veri.kategori_meta} />
 
       <div className="mt-4">
-        <VadeTakvimi firmalar={veri.firmalar} ay={ay} bugun={bugun} taraf={taraf} kategori={kategori} kapsamAdi={kapsamAdi} sorumluSuzgeci={staff} />
+        <VadeTakvimi
+          firmalar={veri.firmalar}
+          ay={ay}
+          bugun={bugun}
+          taraf={taraf}
+          kategori={kategori}
+          kapsamAdi={kapsamAdi}
+          sorumluSuzgeci={staff}
+          // Anahtarın YOKLUĞU 0013'ün uygulanmadığını gösterir; null değer "kayıt yok, varsayılanlar" demektir
+          acilAyar={veri.acil_ayar === undefined ? null : acilAyarOku(veri.acil_ayar)}
+          acilis={borclarAcilisiOku(arama)}
+        />
       </div>
     </BorcAyrintisiSaglayici>
   )

@@ -241,8 +241,8 @@ describe.skipIf(!SOCKET)('0012: vadesi geçmiş rakamlarında iki taraf birlikte
         expect(p.vade_tum.taraflar[taraf], `${bugun} ${taraf}`).toEqual(pencere(tarafin, bugun))
       }
       expect({ gecikmis: p.vade_tum.gecikmis, gun7: p.vade_tum.gun7, gun30: p.vade_tum.gun30 }, bugun).toEqual(pencere(k, bugun))
-      // öteki anahtarlar yerinde
-      expect(Object.keys(p).sort()).toEqual(['bakiye', 'inceleme', 'kategoriler', 'kosu', 'run_id', 'vade', 'vade_tum'])
+      // öteki anahtarlar yerinde (acil ve sorumlusuz: 0013, bkz. panoAcil.int.test.ts)
+      expect(Object.keys(p).sort()).toEqual(['acil', 'bakiye', 'inceleme', 'kategoriler', 'kosu', 'run_id', 'sorumlusuz', 'vade', 'vade_tum'])
       // Tahsilat Durum Raporu Pano özetini içine alır: yeni anahtar orada da aynıdır
       const [rapor] = await kullaniciOlarak<{ r: Pano }>(pool, TAHSILAT, `select public.rpc_rapor_verisi($1::date) -> 'pano' as r`, [bugun])
       expect(rapor.r, bugun).toEqual(p)

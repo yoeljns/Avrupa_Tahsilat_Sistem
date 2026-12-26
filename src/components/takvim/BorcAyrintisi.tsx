@@ -97,13 +97,14 @@ export function useBorcAyrintisi(): ((i: AyrintiIstegi) => void) | null {
 
 /**
  * Tıklanabilir "gecikmiş" rakamı — sunucu bileşenlerinin (özet şeridi, süzgeç düğmeleri)
- * içinde de kullanılır. Sağlayıcı yoksa düz yazı olarak görünür.
+ * içinde de kullanılır. Sağlayıcı yoksa düz yazı olarak görünür. `ipucu`: fare üstüne gelince
+ * çıkan yazının başına eklenir (ör. "tamamı Konsinye").
  */
-export function GecikmisDugmesi({ istek, children, className = '' }: { istek: AyrintiIstegi; children: ReactNode; className?: string }) {
+export function GecikmisDugmesi({ istek, children, className = '', ipucu }: { istek: AyrintiIstegi; children: ReactNode; className?: string; ipucu?: string }) {
   const ac = useBorcAyrintisi()
   if (!ac) return <span className={className}>{children}</span>
   return (
-    <button type="button" onClick={() => ac(istek)} title="Dökümü aç: ay ay, kalem kalem" className={TIKLANIR_RAKAM + ' ' + className}>
+    <button type="button" onClick={() => ac(istek)} title={(ipucu ? `${ipucu} · ` : '') + 'Dökümü aç: ay ay, kalem kalem'} className={TIKLANIR_RAKAM + ' ' + className}>
       {children}
     </button>
   )

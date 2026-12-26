@@ -33,9 +33,9 @@ Boya/hırdavat toptan satışı için **alacak ve tahsilat takip sistemi**. Sat�
   Görünümde iki tarafın da borcu varken, rakamı sıfır olmayan **her** kutunun altında Konsinye ve
   Peşin tutarı ayrı ayrı yazar (o rakamda payı olmayan taraf "0,00 €" yazılır); görünüm tek
   tarafa indiğinde (taraf süzgeci ya da tek taraflı bir kategori) bu satır yazılmaz. Firma arama,
-  sorumlu / yalnız gecikmiş süzgeçleri, sıralama, ay listesi, sabit başlık, yazdırma ve mobil
-  görünüm. Eski `/konsinye` ve `/pesin` adresleri (yer imleri) Borçlar'ı ilgili taraf seçili
-  olarak açar.
+  sorumlu / yalnız gecikmiş / ödemesiz süzgeçleri, sıralama (gecikme yükü ve 7 günde vadesi gelen
+  dahil), ay listesi, sabit başlık, yazdırma ve mobil görünüm. Eski `/konsinye` ve `/pesin`
+  adresleri (yer imleri) Borçlar'ı ilgili taraf seçili olarak açar.
 - **Kalemler ve gecikme dökümü:** bir haftaya tıklayınca o aralığın **kalemleri** açılır (fiş no,
   irsaliye tarihi, vade, kategori, borç, ödenen, kalan, gecikme günü). Sayfadaki her **gecikmiş**
   rakamı da tıklanır (satır, "Önceki / Sonraki aylar", alt toplam, özet ve yaşlandırma kutuları,
@@ -43,11 +43,11 @@ Boya/hırdavat toptan satışı için **alacak ve tahsilat takip sistemi**. Sat�
   firma açılınca kalemler gelir. Aynı döküm **Pano**'daki "Vadesi Geçmiş" rakamından da açılır
   (bütün firmalar, iki taraf birlikte). Döküm tıklanan rakamın kapsamıyla açılır ve toplamı o
   rakama **kuruşu kuruşuna** eşittir: seçili süzgeç düğmesi (taraf ya da kategori) tablonun ve
-  kutuların rakamlarında geçerlidir; tablonun üstündeki arama, sorumlu, "Yalnız gecikmiş" ve
-  "Borcu bitenleri gizle" süzgeçleri yalnız tabloyu ve alt toplamı daraltır (alt toplamdan açılan
-  döküm de yalnız tablodaki firmaları sayar; kutular etkilenmez); bir süzgeç düğmesinin üzerindeki
-  rakam o düğmenin kendi kapsamını, "Gecikmiş" ve yaşlandırma kutularının altındaki "Konsinye …" /
-  "Peşin …" tutarları yalnız o tarafı açar. Döküm bir tarafla sınırlı değilse her ay satırında ve
+  kutuların rakamlarında geçerlidir; tablonun üstündeki arama, sorumlu, "Yalnız gecikmiş",
+  "Borcu bitenleri gizle" ve "Ödemesiz" süzgeçleri yalnız tabloyu ve alt toplamı daraltır (alt
+  toplamdan açılan döküm de yalnız tablodaki firmaları sayar; kutular etkilenmez); bir süzgeç
+  düğmesinin üzerindeki rakam o düğmenin kendi kapsamını, "Gecikmiş" ve yaşlandırma kutularının
+  altındaki "Konsinye …" / "Peşin …" tutarları yalnız o tarafı açar. Döküm bir tarafla sınırlı değilse her ay satırında ve
   toplam satırında Konsinye / Peşin kırılımı yazar (iki tutar ya da "tamamı Konsinye" / "tamamı
   Peşin"); tek taraf için açıldıysa yazmaz, taraf pencere başlığının altındadır. Veri sayfa
   açıldıktan sonra değiştiyse pencere iki rakamı yan yana yazar ("Tıklanan rakam …, güncel döküm
@@ -106,6 +106,24 @@ Boya/hırdavat toptan satışı için **alacak ve tahsilat takip sistemi**. Sat�
   Peşin", rakam sıfırsa hiç). Sıfırdan büyük "Vadesi Geçmiş" rakamı tıklanır ve gecikme dökümünü
   açar. Aynı gün Pano'daki "Vadesi Geçmiş" = Borçlar'daki "Gecikmiş (bugün itibarıyla)" kutusu =
   Firmalar listesinin toplam satırı (ikisinde de süzgeç yokken).
+- **Pano'da Acil takip:** özet kartlarının altında "bugün kimi aramalı?" listesi. Üstteki beş düğme
+  görünümü seçer, yanlarında firma sayısı yazar; tutarlar Konsinye ve Peşin **birlikte**dir:
+
+  | Düğme | Kim girer | Sıra | Kesim |
+  |---|---|---|---|
+  | En yüksek gecikmiş | gecikmişi 1.000 € ve üstü | gecikmiş tutar | ilk 5 |
+  | Gecikme yükü | gecikmişi 1.000 € ve üstü | tutar × gecikme günü toplamı | ilk 5 |
+  | Ödemesiz | gecikmişi 1.000 € ve üstü, son 30 günde borca işlenmiş ödemesi yok | gecikmiş tutar | yok |
+  | Bu hafta yüksek vade | bugün dahil 7 günde vadesi gelen 1.000 € ve üstü | o tutar | ilk 5 |
+
+  **Tümü**, en az bir ölçüte giren firmaları gösterir. 1.000 €'nun altı hiçbir ölçütte acil sayılmaz.
+  Satırda firma, sorumlu, gecikmiş borç (tıklanınca gecikme dökümü), ortalama gecikme (gün), son
+  ödeme, 7 günde vadesi gelen, toplam kalan ve girdiği ölçütler vardır. Bir görünümde en çok 12 firma
+  çizilir; **Tümünü Borçlar'da gör** Borçlar'ı aynı sırayla açar. Orada 1.000 € sınırı ve "ilk 5"
+  kesimi yoktur, liste daha uzun olabilir; yalnız "Ödemesiz" görünümünün firma sayısı iki ekranda
+  aynıdır. Veri eskiyse başlıkta yazar. Pazarlamacı yalnız kendi firmalarını görür. Buradaki sayılar
+  (5 firma, 30 gün, 1.000 €) varsayılandır; değiştirilmişse geçerli olan, ölçüt seçilince listenin
+  üstünde yazar (aşağıda **Kurulum → Acil takip eşikleri**).
 - **Firma kartında vade özeti:** bakiye kartlarının altındaki şerit, açık taksiti olan firmada iki
   tarafın **birlikte** vadesi geçmiş toplamını (kırılımıyla) ve ilk vadeyi gösterir — Firmalar
   listesindeki sütunlarla aynı rakamlar. "Konsinye Açık Borç" kartında ve (Peşin tarafında açık
@@ -222,12 +240,14 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
    **`0002_havuz_tahsis.sql`** → **`0003_kdv_eslestirme.sql`** → **`0004_hiz.sql`** →
    **`0005_hiz_rls.sql`** → **`0006_takvim.sql`** → **`0007_kategoriler.sql`** →
    **`0008_duzeltmeler.sql`** → **`0009_bakiye_tablosu.sql`** → **`0010_rapor.sql`** →
-   **`0011_guvenlik.sql`** → **`0012_borclar.sql`** (her birinin içeriğini yapıştırıp **Run**).
+   **`0011_guvenlik.sql`** → **`0012_borclar.sql`** → **`0013_pano_acil.sql`** (her birinin içeriğini
+   yapıştırıp **Run**).
 3. Hepsinde "Success" görmelisiniz. Verileriniz silinmez. **Eski bir dosyayı tek başına yeniden
    çalıştırmayın:** her dosya, içindeki fonksiyonları o dosyadaki haliyle yeniden yazar; sonraki
    dosyaların aynı fonksiyonlara getirdiği yenilikler kaybolur (ör. `0005`, `0006`, `0007` ya da
-   `0008` tek başına çalıştırılırsa `0012`'nin Pano, Firmalar ya da Borçlar'a eklediği rakamlar
-   gider). Böyle olduysa o dosyadan sonraki bütün dosyaları sırayla, **son dosyaya kadar**
+   `0008` tek başına çalıştırılırsa `0012`'nin Pano, Firmalar ya da Borçlar'a eklediği rakamlar,
+   bunlardan biri ya da `0012` tek başına çalıştırılırsa `0013`'ün **Acil takip** verisi gider).
+   Böyle olduysa o dosyadan sonraki bütün dosyaları sırayla, **son dosyaya kadar**
    yeniden çalıştırın: `0003` ve sonrası için bu güvenlidir. `0001` ve `0002`, sonraki dosyalar
    uygulandıktan sonra yeniden çalıştırılırsa `cannot drop columns from view` hatası verir: zaten
    uygulanmışlardır, hiçbir şey değişmez, sıradaki dosyayla devam edin. Kural: migration dosyaları
@@ -253,6 +273,30 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
 > `0012` uygulanınca sayfalar bir sonraki açılışta iki taraflı rakamları gösterir; uygulamayı
 > yeniden yayınlamak gerekmez (dosyanın sonundaki `notify pgrst` Supabase'in şema önbelleğini
 > yeniler).
+>
+> **`0013` uygulanmamışsa** yalnız Pano'daki **Acil takip** eksik kalır: yerine yönetim rollerine
+> "Acil takip için veritabanı güncellemesi gerekli (0013)." yazar, pazarlamacıya hiçbir şey yazılmaz.
+> Borçlar'da "Gecikme yükü" ve "7 günde vadesi gelen" sıralamaları ile "Ödemesiz" kutusu görünmez.
+> Diğer her şey olağan çalışır.
+
+> **Acil takip eşikleri:** ekrandan ayarlanmaz; hiçbir şey yapmazsanız varsayılanlar geçerlidir (ilk 5
+> firma, 30 gün, 1.000 €). Değiştirmek için Supabase → **SQL Editor**'de:
+>
+> ```sql
+> insert into public.app_settings (key, value)
+> values ('pano_acil', '{"n": 5, "odemesiz_gun": 30, "alt_sinir_eur": 1000}'::jsonb)
+> on conflict (key) do update set value = excluded.value;
+> ```
+>
+> | Alan | Anlamı | Aralık (tam sayı) |
+> |---|---|---|
+> | `n` | kesimli ölçütlerde kaç firma alınır | 1 – 50 |
+> | `odemesiz_gun` | son ödeme en az bu kadar gün önceyse firma "Ödemesiz"dir | 1 – 365 |
+> | `alt_sinir_eur` | bunun altındaki tutar acil sayılmaz (avro); `0` = sınır yok | 0 – 1.000.000 |
+>
+> Yazılmayan, tam sayı olmayan ya da aralık dışındaki alan için o alanın varsayılanı kullanılır; sayılar
+> tırnaksız yazılır. Değişiklik sayfanın bir sonraki açılışında geçerlidir. Varsayılana dönmek için:
+> `delete from public.app_settings where key = 'pano_acil';`
 
 > **Gece otomatik hesap (0008):** `vercel.json`'daki `crons` kaydı her gece 00:00 UTC'de
 > (≈ 03:00 Türkiye) `/tahsilat/api/cron/gece-hesabi` ucunu çağırır; uç o gün henüz tam hesap
@@ -459,6 +503,8 @@ Zamanlanmış işler yalnız canlıda çalışır; test ortamında **Yeniden Hes
 | Excel'de / tablolarda SORUMLU sütunu boş | Firmalara henüz sorumlu atanmamış. **Yönetim → Bayiler ve Sorumlular** → "Sorumlusu olmayanlar" süzgeci → işaretleyip atayın. |
 | "Excel'e aktar" ya da "PDF indir" hata veriyor | `https://www.dayson.tech/tahsilat/api/saglik?belge=1` açın: `belge.excel.ok` ve `belge.pdf.ok` **true** olmalı (sunucu örnek birer dosya üretip boyutlarını döndürür). "Veritabanı güncellemesi (0009 / 0010) uygulanmamış" iletisi geliyorsa 4. adımdaki ilgili dosyayı çalıştırın. |
 | Pano'da kart başlığı "Vadesi Geçmiş (Konsinye)", Firmalar'da sütun başlığı "Vadesi geçmiş (Konsinye)" yazıyor ya da Borçlar "Veritabanı güncellemesi gerekli" diyor | `0012_borclar.sql` henüz çalıştırılmamış ya da ondan sonra eski bir migration dosyası tek başına yeniden çalıştırılmış. 4. adımdaki dosyaları sırayla, **son dosyaya kadar** çalıştırın; sayfalar bir sonraki açılışta düzelir. |
+| Pano'da "Acil takip için veritabanı güncellemesi gerekli (0013)." yazıyor | `0013_pano_acil.sql` henüz çalıştırılmamış ya da ondan sonra eski bir migration dosyası tek başına yeniden çalıştırılmış. 4. adımdaki dosyaları sırayla, **son dosyaya kadar** çalıştırın. |
+| Pano'da **Acil takip** → "Ödemesiz" neredeyse bütün borçlu firmaları gösteriyor | Ödeme dosyası uzun süredir yüklenmemiş: son ödemeler 30 günden eski kalmış. Güncel ödeme dosyasını yükleyin (**İçe Aktarım**). |
 | Giriş "Çok fazla hatalı deneme yapıldı" diyor | Deneme sınırı doldu (bkz. **Güvenlik**). 15 dakika sonra kendiliğinden açılır; beklemeden açmak için Yönetici **Şifre sıfırla** ile yeni geçici şifre verir (sayaç da sıfırlanır). |
 | Giriş "Giriş hizmetine şu anda ulaşılamıyor" diyor | Veritabanına ya da kimlik hizmetine ulaşılamadı. Uygulama yeni güncellendiyse 4. adımdaki migration'ların — giriş için özellikle `0011_guvenlik.sql` — son dosyaya kadar çalıştırıldığını kontrol edin; `/api/saglik` `durum: ok` vermeli. |
 | Giriş sayfasında "Oturumunuz sona erdi ya da hesabınız etkin değil" yazıyor | Şifreniz değişti / sıfırlandı, hesabınız pasifleştirildi ya da oturum süresi doldu. Yeniden giriş yapın; giremiyorsanız Yöneticiye başvurun. |
@@ -542,7 +588,8 @@ npm run build        # üretim derlemesi
   Konsinye / Peşin alt satırı `kutuKirilimi` — sayfadaki bütün kutular bu tek kuralı izler).
   **Ekrana yeni bir "gecikmiş" rakamı eklerseniz eşitlik testine de ekleyin:** Borçlar sayfasındaki
   rakam `takvim.int.test.ts` içindeki `gecikmisEsitlikleri` yardımcısına (süzgeç düğmesi rakamıysa
-  `dugmeEsitlikleri`), Pano ya da Firmalar listesindeki rakam `vadeTum.int.test.ts`'e. Her rakam,
+  `dugmeEsitlikleri`), Pano ya da Firmalar listesindeki rakam `vadeTum.int.test.ts`'e, Acil takip
+  satırındaki rakam `panoAcil.int.test.ts`'e. Her rakam,
   dökümün (`rpc_gecikme_dokumu`) bir süzgeciyle kuruşu kuruşuna aynı olmalıdır. Dökümdeki "Firma
   kartında gör" bağlantısı `/firmalar/<id>#taksitler` adresine gider; firma kartı akarak geldiği
   için çatı o bölüme kendiliğinden kaydıramaz, kaydırmayı içerik gelince `BolumeKaydir`
@@ -582,6 +629,28 @@ npm run build        # üretim derlemesi
     `vadeTum.int.test.ts` (Pano = Borçlar özeti = döküm = Firmalar toplamı; eski bir göçü tek
     başına yeniden çalıştırmanın yeni anahtarları sildiği; dosya başındaki geri alma adımları) ve
     `rapor.int.test.ts`.
+- **Acil takip (0013)** (`src/lib/pano/acilTakip.ts`, `src/components/pano/AcilTakip.tsx`): veritabanı
+  firma başına **ham tutarı** verir (`rpc_pano_ozeti` → `acil`; aynı alanlar `rpc_takvim`'in firma
+  satırında), kimin hangi ölçüte gireceğine, sıraya, kesime ve rozete yalnız saf modül karar verir.
+  Yeni ölçüt = `AcilOlcut`'a bir ad + `OLCUTLER` tablosuna bir satır; eksik etiketi ve bağlantıyı
+  TypeScript gösterir.
+  - **`siralamaTutari`** ölçütlerin baktığı gecikmiş tutarı veren tek işlevdir: gecikmişten düşülecek
+    bir kalem (ör. bekleyen tahsilat) yalnız orada eklenir. Satırda görünen rakam ve gecikme dökümü
+    bundan etkilenmez; ikisi `vadeTum.int.test.ts` / `panoAcil.int.test.ts` ile birbirine bağlıdır.
+  - **Gecikme yükü** = Σ (kalan × gecikme günü), kuruş × gün; ekranda **ortalama gecikme** olarak
+    okunur (yük ÷ gecikmiş tutar). **Son ödeme** = firmanın borcuna işlenmiş son ödemenin günü; alacağa
+    kalan ya da tarihi okunamamış ödeme sayılmaz. Gün, kaydın UTC günüdür: içe aktarma dosyadaki tarih
+    ve saati olduğu gibi UTC etiketiyle yazar (`excelSerialToTimestamp`), firma kartı da böyle okur.
+  - Pano ile Borçlar **aynı kuralı** çağırır (`odemesizMi`): "Ödemesiz" görünümünün firma sayısı
+    Borçlar'daki "Ödemesiz" kutusunun gösterdiği sayıdır (taraf ve kategori seçili değilken; seçiliyken
+    alt sınır o seçimin gecikmişine uygulanır).
+  - **Borçlar'ın açılış adresi:** `/borclar?sirala=yuk&gecikmis=1&odemesiz=1` tablonun yalnız **ilk**
+    sırasını ve süzgecini söyler (`src/lib/borclar/adres.ts` → `borclarAcilisiOku`). Parametreler adreste
+    durur: firmaya girip "Geri" diyen ya da sayfayı yenileyen, listeyi bağlantının açtığı haliyle bulur
+    (elle yapılan sıralama ve süzgeç saklanmaz; ay ve süzgeç düğmeleri parametreleri düşürür). **Adresi
+    sayfa açılırken `window.history.replaceState` ile temizlemeyin:** çatı bu çağrıyı "geri yükleme" sayıp
+    bekleyen gezinmeyi atar; tablo kurulurken tıklanmış menü bağlantısı kaybolur (yavaş sunucu
+    taklidiyle denendi: 8 tıklamanın 8'i kayboldu; adrese dokunulmayınca hiçbiri).
 - **Pencereler** (`src/components/ui/Modal.tsx`; onay pencereleri `ConfirmDialog`): pencere sayfanın
   en üst katmanında, `document.body`'nin altında çizilir. Açan satırın yarı saydamlığını, üst
   çubuğun altında kalmayı ve **yazı boyutunu** devralmaz: içeriğin yazı boyutunu pencerenin içinde

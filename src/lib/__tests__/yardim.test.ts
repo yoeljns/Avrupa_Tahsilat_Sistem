@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ACIL_ETIKET, VARSAYILAN_ACIL_AYAR } from '@/lib/pano/acilTakip'
 import { PDF_KARAKTERLERI, pdfMetni, pdfUret } from '@/lib/pdf/pdf'
 import { butunMetinler, duzMetin, kalinParcala } from '@/lib/yardim/bloklar'
 import { PROSEDUR } from '@/lib/yardim/icerik'
@@ -66,9 +67,26 @@ describe('içerik yapısı', () => {
     for (const ad of ['Sınıflandırma', 'Plan Çözülemedi', 'Diğer Uyarılar', 'İadeler', 'Çakışmalar', '31/12 Hariçler', 'Tarih Girilmedi', 'Ödeme Tutarı']) {
       expect(hepsi, ad).toContain(ad)
     }
+    // Pano → Acil takip ve Borçlar'daki karşılıkları: ekrandaki adlar
+    for (const ad of [...Object.values(ACIL_ETIKET).filter((a) => a !== 'Tümü'), 'Acil takip', 'Tümünü Borçlar\'da gör', 'Ödemesiz (30 gün)']) {
+      expect(hepsi.toLocaleLowerCase('tr'), ad).toContain(ad.toLocaleLowerCase('tr'))
+    }
     for (const ad of ['Önizle', 'Onayla ve Aktar', 'Vazgeç', 'Kontrol edildi', 'Seçilenleri Onayla', 'Sorumlu ata', 'Yeniden Hesapla', 'Kapanan ayları göster', 'Bu iadeyi borca ekle']) {
       expect(hepsi, ad).toContain(ad)
     }
+  })
+})
+
+describe('Acil takip: yazılan eşikler koddaki varsayılanlardır', () => {
+  it('ilk 5 firma, 30 gün, 1.000 €', () => {
+    expect(VARSAYILAN_ACIL_AYAR).toEqual({ n: 5, odemesizGun: 30, altSinirKurus: 100_000 })
+    const hepsi = butunMetinler(PROSEDUR)
+    const tanim = hepsi.find((m) => m.startsWith('Pano\'daki liste. Dört ölçütten'))
+    expect(tanim).toContain('gecikmiş borcu en yüksek 5 firma')
+    expect(tanim).toContain('gecikme yükü en yüksek 5 firma')
+    expect(tanim).toContain('7 günde vadesi gelen tutarı en yüksek 5 firma')
+    expect(tanim).toContain('1.000 €\'nun altında')
+    expect(hepsi.some((m) => m.startsWith('Gecikmiş borcu 1.000 € ve üstünde olup son 30 günde tahsilatı olmayan'))).toBe(true)
   })
 })
 

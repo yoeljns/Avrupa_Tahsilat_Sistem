@@ -1,3 +1,5 @@
+import { BOS_SUZGEC, SIRALAMA_ETIKETLERI, siralamaSecenekleri, type Siralama, type Suzgec } from '@/lib/takvim'
+
 // Borçlar sayfasının adresi — SAF modül (sunucu + tarayıcı + test).
 // Süzgeç adres çubuğunda durur: /borclar?ay=2026-06&taraf=VADELI&kategori=KONSINYE
 // Adresler uygulama İÇİ adrestir (öneksiz): <Link href>, router.push ve redirect() ile kullanılır.
@@ -49,6 +51,50 @@ export function borclarAdresi(s: Partial<BorclarSuzgeci> = {}, yol = '/borclar')
   if (s.kategori) q.set('kategori', s.kategori)
   const sorgu = q.toString()
   return sorgu ? `${yol}?${sorgu}` : yol
+}
+
+// ---------------------------------------------------------------------------
+// Açılış: Pano'daki "Tümünü Borçlar'da gör" bağlantısı tablonun ilk sıra ve süzgecini söyler
+//   /borclar?sirala=yuk&gecikmis=1&odemesiz=1
+// Yalnız AÇILIŞ değeridir: tablo kurulduktan sonrası kullanıcının seçimidir. Süzgecin (ay, taraf,
+// kategori) parçası değildir, onunla birlikte yazılmaz: ay ya da süzgeç bağlantısına basınca adresten
+// düşer, ekrandaki sıra ve süzgeç yerinde kalır.
+// ---------------------------------------------------------------------------
+export interface BorclarAcilisi {
+  sirala?: Siralama
+  /** "Yalnız gecikmiş" işaretli */
+  gecikmis?: true
+  /** "Ödemesiz" işaretli */
+  odemesiz?: true
+}
+
+/** Adresteki açılış; tanınmayan değer yok sayılır. Hiçbiri yoksa null (sayfa her zamanki gibi açılır). */
+export function borclarAcilisiOku(arama: Arama): BorclarAcilisi | null {
+  const a: BorclarAcilisi = {}
+  const sirala = tek(arama.sirala)
+  if (sirala !== undefined && Object.hasOwn(SIRALAMA_ETIKETLERI, sirala)) a.sirala = sirala as Siralama
+  if (tek(arama.gecikmis) === '1') a.gecikmis = true
+  if (tek(arama.odemesiz) === '1') a.odemesiz = true
+  return Object.keys(a).length > 0 ? a : null
+}
+
+/** Açılıştan adres; sıra sabittir (sirala, gecikmis, odemesiz) */
+export function borclarAcilisAdresi(a: BorclarAcilisi): string {
+  const q = new URLSearchParams()
+  if (a.sirala) q.set('sirala', a.sirala)
+  if (a.gecikmis) q.set('gecikmis', '1')
+  if (a.odemesiz) q.set('odemesiz', '1')
+  const sorgu = q.toString()
+  return sorgu ? `/borclar?${sorgu}` : '/borclar'
+}
+
+/**
+ * Tablonun ilk sırası ve süzgeci. `acilVar` false iken (0013 göçü uygulanmamış) onun alanlarına
+ * dayanan seçimler (gecikme yükü, 7 günlük vade, ödemesiz) uygulanmaz; ötekiler geçerlidir.
+ */
+export function acilisGorunumu(a: BorclarAcilisi | null, acilVar: boolean): { siralama: Siralama; suzgec: Suzgec } {
+  const siralama = a?.sirala !== undefined && siralamaSecenekleri(acilVar).includes(a.sirala) ? a.sirala : 'kod'
+  return { siralama, suzgec: { ...BOS_SUZGEC, yalnizGecikmis: a?.gecikmis === true, odemesiz: acilVar && a?.odemesiz === true } }
 }
 
 export type EskiYol = '/konsinye' | '/pesin' | '/konsinye/bakiye'

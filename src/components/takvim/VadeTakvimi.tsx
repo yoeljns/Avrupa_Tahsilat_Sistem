@@ -1,8 +1,17 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ESKI_SUTUN_ANAHTARLARI, SUTUN_ANAHTARI, sutunTercihi, type BorcTarafi, type SutunTuru } from '@/lib/borclar/adres'
+import {
+  ESKI_SUTUN_ANAHTARLARI,
+  SUTUN_ANAHTARI,
+  acilisGorunumu,
+  sutunTercihi,
+  type BorcTarafi,
+  type BorclarAcilisi,
+  type SutunTuru,
+} from '@/lib/borclar/adres'
 import { trDate, trMonth } from '@/lib/format'
+import { acilAciklama, borclarOdemesizKosulu, type AcilAyar } from '@/lib/pano/acilTakip'
 import {
   BOS_SUZGEC,
   SIRALAMA_ETIKETLERI,
@@ -12,6 +21,7 @@ import {
   gunEkle,
   gunSutunlari,
   haftaSutunlari,
+  siralamaSecenekleri,
   sorumluListesi,
   type Siralama,
   type Sutun,
@@ -37,6 +47,10 @@ interface Props {
   kapsamAdi: string
   /** Sorumlu süzgeci yalnız tüm firmaları gören rollerde anlamlı */
   sorumluSuzgeci: boolean
+  /** "Ödemesiz" kutusunun eşikleri (Pano ile aynı); null = 0013 göçü yok: kutu ve iki yeni sıralama görünmez */
+  acilAyar: AcilAyar | null
+  /** Pano'dan gelen ilk sıra ve süzgeç; yoksa null */
+  acilis: BorclarAcilisi | null
 }
 
 const GORUNUMLER: readonly Gorunum[] = ['sade', 'excel']
@@ -95,12 +109,17 @@ function Secici<T extends string>({
   )
 }
 
-export default function VadeTakvimi({ firmalar, ay, bugun, taraf, kategori, kapsamAdi, sorumluSuzgeci }: Props) {
+export default function VadeTakvimi({ firmalar, ay, bugun, taraf, kategori, kapsamAdi, sorumluSuzgeci, acilAyar, acilis }: Props) {
   // Varsayılan: Sade görünüm, haftalık sütunlar
   const [gorunum, setGorunum] = useState<Gorunum>('sade')
   const [sutunTuru, setSutunTuru] = useState<SutunTuru>('hafta')
-  const [suzgec, setSuzgec] = useState<Suzgec>(BOS_SUZGEC)
-  const [siralama, setSiralama] = useState<Siralama>('kod')
+  // `acilis` yalnız İLK değerdir: sonrası kullanıcının seçimi (ay değişince de korunur). Parametreler
+  // adreste DURUR: firmaya girip "Geri" diyen ya da sayfayı yenileyen, listeyi bağlantının açtığı haliyle
+  // bulur (elle yapılan seçim saklanmaz; ay ve süzgeç düğmeleri parametreleri adresten düşürür). Adresi
+  // buradan temizlemeyin: history.replaceState çatıda bekleyen gezinmeyi atar ve tablo kurulurken
+  // tıklanmış bir menü bağlantısı kaybolur (bkz. README, "Acil takip").
+  const [suzgec, setSuzgec] = useState<Suzgec>(() => acilisGorunumu(acilis, acilAyar !== null).suzgec)
+  const [siralama, setSiralama] = useState<Siralama>(() => acilisGorunumu(acilis, acilAyar !== null).siralama)
   const ayrintiAc = useBorcAyrintisi()
 
   // Kayıtlı tercihler ilk çizimden SONRA okunur (sunucu çıktısıyla uyumsuzluk olmasın).
@@ -129,9 +148,10 @@ export default function VadeTakvimi({ firmalar, ay, bugun, taraf, kategori, kaps
     () => (sutunTuru === 'hafta' ? haftaSutunlari(bas, son, bugun) : gunSutunlari(firmalar.flatMap((f) => Object.keys(f.gunler)), bugun)),
     [sutunTuru, bas, son, bugun, firmalar],
   )
-  const satirlar = useMemo(() => firmalariSirala(firmalariSuz(firmalar, suzgec), siralama), [firmalar, suzgec, siralama])
+  const odemesizMi = useMemo(() => (acilAyar ? borclarOdemesizKosulu(bugun, acilAyar) : undefined), [acilAyar, bugun])
+  const satirlar = useMemo(() => firmalariSirala(firmalariSuz(firmalar, suzgec, odemesizMi), siralama), [firmalar, suzgec, odemesizMi, siralama])
   const sorumlular = useMemo(() => sorumluListesi(firmalar), [firmalar])
-  const suzgecVar = suzgec.arama !== '' || suzgec.sorumlu !== '' || suzgec.yalnizGecikmis || suzgec.bitenleriGizle
+  const suzgecVar = suzgec.arama !== '' || suzgec.sorumlu !== '' || suzgec.yalnizGecikmis || suzgec.bitenleriGizle || suzgec.odemesiz
   const kategoriler = useMemo(() => (kategori ? [kategori] : null), [kategori])
 
   // Hafta / gün hücresi → o aralığın kalemleri
@@ -226,13 +246,24 @@ export default function VadeTakvimi({ firmalar, ay, bugun, taraf, kategori, kaps
           />
           Borcu bitenleri gizle
         </label>
+        {acilAyar && (
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-1 text-sm text-slate-700" title={acilAciklama('odemesiz', acilAyar)}>
+            <input
+              type="checkbox"
+              checked={suzgec.odemesiz}
+              onChange={(e) => setSuzgec({ ...suzgec, odemesiz: e.target.checked })}
+              className="h-4 w-4 accent-red-600"
+            />
+            Ödemesiz ({acilAyar.odemesizGun} gün)
+          </label>
+        )}
         <select
           value={siralama}
           onChange={(e) => setSiralama(e.target.value as Siralama)}
           aria-label="Sıralama"
-          className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700"
+          className="max-w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700"
         >
-          {(Object.keys(SIRALAMA_ETIKETLERI) as Siralama[]).map((k) => (
+          {siralamaSecenekleri(acilAyar !== null).map((k) => (
             <option key={k} value={k}>
               Sırala: {SIRALAMA_ETIKETLERI[k]}
             </option>

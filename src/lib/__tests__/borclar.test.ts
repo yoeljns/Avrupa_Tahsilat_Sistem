@@ -2,12 +2,16 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   ESKI_SUTUN_ANAHTARLARI,
   SUTUN_ANAHTARI,
+  acilisGorunumu,
+  borclarAcilisAdresi,
+  borclarAcilisiOku,
   borclarAdresi,
   borclarSuzgeciOku,
   eskiAdresHedefi,
   sutunTercihi,
   tarafMi,
   type Arama,
+  type BorclarAcilisi,
 } from '@/lib/borclar/adres'
 import {
   SUNUCUYA_ULASILAMADI,
@@ -32,7 +36,7 @@ import {
 } from '@/lib/borclar/gecikmeDokumu'
 import { kapsamOku } from '@/lib/borclar/istek'
 import { postJson } from '@/lib/istek'
-import { gunEkle, gunFarki } from '@/lib/takvim'
+import { BOS_SUZGEC, gunEkle, gunFarki } from '@/lib/takvim'
 
 // Borçlar sayfasının saf parçaları: adres ↔ süzgeç, eski adresler, sütun tercihi,
 // gecikme dökümü modeli (satırdaki taraf yazısı, gecikme yazısı, istek hatasının iletisi)
@@ -121,6 +125,58 @@ describe('eski adresler (yer imleri)', () => {
     expect(q.searchParams.get('ay')).toBe('2026-06&taraf=PESIN')
     // okunamayan değerler sayfada yok sayılır
     expect(borclarSuzgeciOku(aramaOf(hedef))).toEqual({ taraf: 'VADELI', kategori: null, ay: null })
+  })
+})
+
+describe('açılış: Pano\'dan gelen ilk sıra ve süzgeç', () => {
+  it('okuma: yalnız tanınan sıralama ve tam "1" geçerlidir; hiçbiri yoksa null', () => {
+    expect(borclarAcilisiOku({ sirala: 'yuk', gecikmis: '1', odemesiz: '1' })).toEqual({ sirala: 'yuk', gecikmis: true, odemesiz: true })
+    expect(borclarAcilisiOku({ sirala: 'gun7' })).toEqual({ sirala: 'gun7' })
+    expect(borclarAcilisiOku({ gecikmis: '1' })).toEqual({ gecikmis: true })
+    // dizi gelirse ilk öğe (süzgeç okuyucusuyla aynı kural)
+    expect(borclarAcilisiOku({ sirala: ['gecikmis', 'yuk'], odemesiz: ['1', '0'] })).toEqual({ sirala: 'gecikmis', odemesiz: true })
+    const gecersizler: Arama[] = [
+      {},
+      { ay: '2026-06', taraf: 'VADELI' },
+      { sirala: '' },
+      { sirala: 'YUK' },
+      { sirala: 'toString' }, // nesne üst sınıfının adı sıralama sayılmaz
+      { sirala: '__proto__' },
+      { gecikmis: 'true', odemesiz: '0' },
+      { gecikmis: '01' },
+      { gecikmis: [] },
+    ]
+    for (const a of gecersizler) expect(borclarAcilisiOku(a), JSON.stringify(a)).toBeNull()
+  })
+  it('yazma: sıra sabittir (sirala, gecikmis, odemesiz) ve gidiş-dönüş aynıdır', () => {
+    const ornekler: Array<[BorclarAcilisi, string]> = [
+      [{}, '/borclar'],
+      [{ sirala: 'gecikmis' }, '/borclar?sirala=gecikmis'],
+      [{ odemesiz: true, gecikmis: true, sirala: 'yuk' }, '/borclar?sirala=yuk&gecikmis=1&odemesiz=1'],
+      [{ gecikmis: true }, '/borclar?gecikmis=1'],
+    ]
+    for (const [a, adres] of ornekler) {
+      expect(borclarAcilisAdresi(a)).toBe(adres)
+      expect(borclarAcilisiOku(aramaOf(adres))).toEqual(Object.keys(a).length ? a : null)
+    }
+  })
+  it('açılış, süzgecin parçası değildir: temizlenen adreste kalmaz, süzgeç korunur', () => {
+    const arama = aramaOf('/borclar?ay=2026-06&taraf=PESIN&sirala=yuk&gecikmis=1&odemesiz=1')
+    expect(borclarAdresi(borclarSuzgeciOku(arama))).toBe('/borclar?ay=2026-06&taraf=PESIN')
+    expect(borclarAdresi(borclarSuzgeciOku(aramaOf('/borclar?sirala=gun7')))).toBe('/borclar') // ay eklenmez
+  })
+  it('ilk görünüm: açılış yoksa varsayılan; varsa yalnız söylediği alanlar değişir', () => {
+    expect(acilisGorunumu(null, true)).toEqual({ siralama: 'kod', suzgec: BOS_SUZGEC })
+    expect(acilisGorunumu({ sirala: 'yuk', gecikmis: true }, true)).toEqual({ siralama: 'yuk', suzgec: { ...BOS_SUZGEC, yalnizGecikmis: true } })
+    expect(acilisGorunumu({ odemesiz: true }, true)).toEqual({ siralama: 'kod', suzgec: { ...BOS_SUZGEC, odemesiz: true } })
+  })
+  it('0013 göçü yokken onun alanlarına dayanan seçimler uygulanmaz, ötekiler geçerlidir', () => {
+    expect(acilisGorunumu({ sirala: 'yuk', gecikmis: true, odemesiz: true }, false)).toEqual({
+      siralama: 'kod',
+      suzgec: { ...BOS_SUZGEC, yalnizGecikmis: true },
+    })
+    expect(acilisGorunumu({ sirala: 'gun7' }, false).siralama).toBe('kod')
+    expect(acilisGorunumu({ sirala: 'gecikmis' }, false).siralama).toBe('gecikmis')
   })
 })
 

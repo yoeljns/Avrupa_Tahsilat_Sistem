@@ -36,6 +36,12 @@ export interface TakvimFirmaSatiri {
   kalan_pesin?: number
   gecikmis_vadeli?: number
   gecikmis_pesin?: number
+  /** 0013: Σ kalan × gecikme günü (kuruş × gün) — `gecikmis` ile aynı taksitler */
+  gecikme_yuku?: number
+  /** 0013: bugün dahil 7 gün içinde vadesi gelen kalan */
+  yakin_7?: number
+  /** 0013: firmanın borcuna işlenmiş son ödemenin günü; süzgeçten ve aydan bağımsız. null = ödeme yok ya da hiçbirinin tarihi okunamamış */
+  son_odeme?: string | null
   tarihsiz: boolean
   /** vade günü → [borç, ödeme, kalan] — yalnız seçili ay */
   gunler: Record<string, Hucre>
@@ -195,18 +201,25 @@ export interface Suzgec {
   sorumlu: string
   yalnizGecikmis: boolean
   bitenleriGizle: boolean
+  /** 0013: gecikmiş borcu olup uzun süredir ödemesi olmayanlar (koşulu firmalariSuz'e çağıran verir) */
+  odemesiz: boolean
 }
 
-export const BOS_SUZGEC: Suzgec = { arama: '', sorumlu: '', yalnizGecikmis: false, bitenleriGizle: false }
+export const BOS_SUZGEC: Suzgec = { arama: '', sorumlu: '', yalnizGecikmis: false, bitenleriGizle: false, odemesiz: false }
 
 /** Arama anahtarı: Türkçe harf ve büyük/küçük duyarsız, boşluksuz ('Çağdaş Boya' → 'CAGDASBOYA') */
 export function sade(s: string): string {
   return normText(s).replace(/\s+/g, '')
 }
 
+/**
+ * `odemesizMi`: "Ödemesiz" kutusunun koşulu — Pano'daki "Acil takip" ile AYNI kural
+ * (borclarOdemesizKosulu, lib/pano/acilTakip.ts). Verilmezse (0013 göçü yok) kutu yok sayılır.
+ */
 export function firmalariSuz<T extends Pick<TakvimFirmaSatiri, 'kod' | 'ad' | 'sorumlu' | 'gecikmis' | 'toplam_kalan'>>(
   firmalar: T[],
   s: Suzgec,
+  odemesizMi?: (f: T) => boolean,
 ): T[] {
   const aranan = sade(s.arama)
   return firmalar.filter((f) => {
@@ -214,17 +227,29 @@ export function firmalariSuz<T extends Pick<TakvimFirmaSatiri, 'kod' | 'ad' | 's
     if (s.sorumlu && (f.sorumlu ?? '') !== s.sorumlu) return false
     if (s.yalnizGecikmis && f.gecikmis <= 0) return false
     if (s.bitenleriGizle && f.toplam_kalan <= 0) return false
+    if (s.odemesiz && odemesizMi && !odemesizMi(f)) return false
     return true
   })
 }
 
-export type Siralama = 'kod' | 'kalan' | 'gecikmis' | 'ay'
+export type Siralama = 'kod' | 'kalan' | 'gecikmis' | 'yuk' | 'gun7' | 'ay'
 
+/** Listedeki sırayla */
 export const SIRALAMA_ETIKETLERI: Record<Siralama, string> = {
   kod: 'Firma kodu',
   kalan: 'Toplam kalan (çoktan aza)',
   gecikmis: 'Gecikmiş (çoktan aza)',
+  yuk: 'Gecikme yükü (çoktan aza)',
+  gun7: '7 günde vadesi gelen (çoktan aza)',
   ay: 'Bu ay kalan (çoktan aza)',
+}
+
+/** 0013'ün alanlarına dayanan sıralamalar: göç uygulanmamış veritabanında sunulmaz (hepsi 0 çıkardı) */
+const YENI_SIRALAMALAR: ReadonlySet<Siralama> = new Set(['yuk', 'gun7'])
+
+/** Sıralama listesindeki seçenekler; `acilVar`: yanıtta 0013'ün alanları var */
+export function siralamaSecenekleri(acilVar: boolean): Siralama[] {
+  return (Object.keys(SIRALAMA_ETIKETLERI) as Siralama[]).filter((s) => acilVar || !YENI_SIRALAMALAR.has(s))
 }
 
 /** Bu aydaki kalan (sıralama ve mobil görünüm için) */
@@ -234,12 +259,20 @@ export function ayKalani(f: Pick<TakvimFirmaSatiri, 'gunler'>): number {
   return k
 }
 
-export function firmalariSirala<T extends Pick<TakvimFirmaSatiri, 'kod' | 'toplam_kalan' | 'gecikmis' | 'gunler'>>(
+const SIRALAMA_DEGERI: Record<Siralama, (f: Pick<TakvimFirmaSatiri, 'toplam_kalan' | 'gecikmis' | 'gunler' | 'gecikme_yuku' | 'yakin_7'>) => number> = {
+  kod: () => 0,
+  kalan: (f) => f.toplam_kalan,
+  gecikmis: (f) => f.gecikmis,
+  yuk: (f) => f.gecikme_yuku ?? 0,
+  gun7: (f) => f.yakin_7 ?? 0,
+  ay: ayKalani,
+}
+
+export function firmalariSirala<T extends Pick<TakvimFirmaSatiri, 'kod' | 'toplam_kalan' | 'gecikmis' | 'gunler' | 'gecikme_yuku' | 'yakin_7'>>(
   firmalar: T[],
   siralama: Siralama,
 ): T[] {
-  const deger = (f: T): number =>
-    siralama === 'kalan' ? f.toplam_kalan : siralama === 'gecikmis' ? f.gecikmis : siralama === 'ay' ? ayKalani(f) : 0
+  const deger = SIRALAMA_DEGERI[siralama]
   return firmalar
     .map((f, i) => ({ f, i, v: deger(f) }))
     .sort((a, b) => b.v - a.v || (a.f.kod < b.f.kod ? -1 : a.f.kod > b.f.kod ? 1 : a.i - b.i))

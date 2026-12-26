@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BOS_SUZGEC,
+  SIRALAMA_ETIKETLERI,
   ayAraligi,
   ayKalani,
   eurKisa,
@@ -14,6 +15,7 @@ import {
   gunSutunlari,
   haftaSutunlari,
   odemeYuzdesi,
+  siralamaSecenekleri,
   sorumluListesi,
   sutunHucresi,
   type TakvimFirmaSatiri,
@@ -169,6 +171,33 @@ describe('süzme ve sıralama', () => {
     expect(firmalariSirala(liste, 'gecikmis').map((f) => f.kod)).toEqual(['34 T02', '34 T01', '34 T04'])
     expect(firmalariSirala(liste, 'ay').map((f) => f.kod)).toEqual(['34 T04', '34 T01', '34 T02'])
     expect(ayKalani(liste[0])).toBe(100)
+  })
+  it('0013 sıralamaları: gecikme yükü ve 7 günde vadesi gelen, çoktan aza; eşitlikte kod', () => {
+    const l = [
+      firma({ kod: '34 B02', gecikme_yuku: 500, yakin_7: 10 }),
+      firma({ kod: '34 B01', gecikme_yuku: 500, yakin_7: 0 }),
+      firma({ kod: '34 B03', gecikme_yuku: 9_000, yakin_7: 700 }),
+    ]
+    expect(firmalariSirala(l, 'yuk').map((f) => f.kod)).toEqual(['34 B03', '34 B01', '34 B02'])
+    expect(firmalariSirala(l, 'gun7').map((f) => f.kod)).toEqual(['34 B03', '34 B02', '34 B01'])
+    // Göç uygulanmamış veritabanında alanlar yoktur: sıra koda düşer, hata olmaz
+    const eski = [firma({ kod: '34 B02' }), firma({ kod: '34 B01' })]
+    expect(firmalariSirala(eski, 'yuk').map((f) => f.kod)).toEqual(['34 B01', '34 B02'])
+    expect(firmalariSirala(eski, 'gun7').map((f) => f.kod)).toEqual(['34 B01', '34 B02'])
+  })
+  it('sıralama seçenekleri: 0013 yoksa onun alanlarına dayanan ikisi sunulmaz', () => {
+    expect(siralamaSecenekleri(true)).toEqual(['kod', 'kalan', 'gecikmis', 'yuk', 'gun7', 'ay'])
+    expect(siralamaSecenekleri(false)).toEqual(['kod', 'kalan', 'gecikmis', 'ay'])
+    expect(Object.keys(SIRALAMA_ETIKETLERI)).toEqual(siralamaSecenekleri(true))
+  })
+  it('ödemesiz süzgeci: koşulu çağıran verir; koşul verilmezse (0013 yok) kutu yok sayılır', () => {
+    const l = [firma({ kod: '34 B01', gecikmis: 5 }), firma({ kod: '34 B02', gecikmis: 0 })]
+    const s = { ...BOS_SUZGEC, odemesiz: true }
+    expect(firmalariSuz(l, s, (f) => f.kod === '34 B02').map((f) => f.kod)).toEqual(['34 B02'])
+    expect(firmalariSuz(l, s).map((f) => f.kod)).toEqual(['34 B01', '34 B02'])
+    // Kutu işaretli değilken koşul hiç bakılmaz; öteki süzgeçlerle birlikte uygulanır (VE)
+    expect(firmalariSuz(l, BOS_SUZGEC, () => false).map((f) => f.kod)).toEqual(['34 B01', '34 B02'])
+    expect(firmalariSuz(l, { ...s, yalnizGecikmis: true }, (f) => f.kod === '34 B02')).toEqual([])
   })
   it('sorumlu listesi: tekil, sıralı, boşlar hariç', () => {
     expect(sorumluListesi(liste)).toEqual(['ERCAN', 'VEDAT'])

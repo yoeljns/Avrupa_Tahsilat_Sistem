@@ -50,6 +50,44 @@ export interface PanoOzeti {
   kategoriler?: PanoKategori[]
   /** 0012: vade pencereleri Konsinye + Peşin birlikte ve taraf kırılımı (göç uygulanmadıysa yok) */
   vade_tum?: PanoVadeTum
+  /** 0013: "Acil takip" verisi. Anahtarın YOKLUĞU göçün uygulanmadığını gösterir (=== undefined) */
+  acil?: PanoAcil
+  /**
+   * 0013: sorumlusu olmayan firma sayısı ve bunlardan açık borcu olanlar.
+   * null = çağıran yönetim rolünde değil; undefined = göç uygulanmamış
+   */
+  sorumlusuz?: { firma: number; borclu: number } | null
+}
+
+/** 0013: "Acil takip" — ölçütler, eşikler ve sıra lib/pano/acilTakip.ts'dedir; burada yalnız ham veri vardır */
+export interface PanoAcil {
+  /** app_settings.pano_acil kaydı olduğu gibi (kayıt yoksa null); acilAyarOku okur */
+  ayar: unknown
+  /** çağıranın gördüğü firma sayısı (borcu olsun olmasın); pazarlamacıya firma atanmamışsa 0 */
+  gorunen_firma: number
+  /** gecikmişi ya da bugün dahil 7 günde vadesi olan firmalar, firma koduna göre */
+  firmalar: PanoAcilSatiri[]
+}
+
+/** Bir firmanın ham tutarları (kuruş, Konsinye + Peşin birlikte) — süzgeçsiz Borçlar satırıyla aynı rakamlar */
+export interface PanoAcilSatiri {
+  firm_id: string
+  kod: string
+  ad: string
+  sorumlu: string | null
+  /** vade < bugün VE kalan > 0 */
+  gecikmis: number
+  gecikmis_vadeli: number
+  gecikmis_pesin: number
+  /** Σ kalan × gecikme günü (kuruş × gün) */
+  gecikme_yuku: number
+  /** en eski gecikmiş vade; gecikmişi yoksa null */
+  en_eski: string | null
+  /** bugün dahil 7 gün içinde vadesi gelen kalan */
+  gun7: number
+  toplam_kalan: number
+  /** firmanın borcuna işlenmiş son ödemenin günü (Türkiye); yoksa null */
+  son_odeme: string | null
 }
 
 /** Bir vade penceresi üçlüsü: gecikmiş (vade < bugün ve kalan > 0), bugün dahil 7 gün ve 30 gün içinde vadesi gelen kalan */
@@ -285,10 +323,15 @@ export interface TakvimVerisi {
   firmalar: TakvimFirmaSatiri[]
   /** 0007: kategori etiketleri, renkleri ve süzgeç ayarları */
   kategori_meta?: KategoriMeta[]
+  /**
+   * 0013: app_settings.pano_acil kaydı olduğu gibi (kayıt yoksa null). Anahtarın YOKLUĞU göçün
+   * uygulanmadığını gösterir (=== undefined): satırlarda gecikme_yuku / yakin_7 / son_odeme de yoktur.
+   */
+  acil_ayar?: unknown
 }
 
 /**
- * Borçlar takvimi — tek ağ turu (rpc_takvim; son tanım 0012_borclar.sql).
+ * Borçlar takvimi — tek ağ turu (rpc_takvim; son tanım 0013_pano_acil.sql).
  * `side` null ise Konsinye ve Peşin tarafı birlikte gelir.
  */
 export function takvim(
