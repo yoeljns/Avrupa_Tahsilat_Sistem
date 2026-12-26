@@ -11,9 +11,16 @@ import type { RaporVerisi, VeriTazeligi } from '@/lib/queries'
 //  * Borç          : kapsamdaki taksitlerin tutarı (iptal, 31/12, sınıflandırılmamış, takip dışı hariç).
 //  * Ödeme         : ödemelerin borca işlenen kısmı (borç − kalan).
 //  * Alacak        : borca işlenemeyen fazla ödeme.  Toplam tahsilat = ödeme + alacak (Pano'daki rakam).
-//  * Vadesi geçmiş : vadesi bugünden ÖNCE olan kalan. Peşin borcun vadesi irsaliye tarihidir.
-//  * 7 / 30 gün    : konsinye tarafında bugün dahil 7 / 30 gün içinde vadesi gelen kalan (Pano ile aynı).
+//  * Vadesi geçmiş : vadesi bugünden ÖNCE olan kalan (vade < bugün ve kalan > 0); Konsinye ve Peşin birlikte.
+//                    Peşin borcun vadesi irsaliye tarihidir.
+//  * 7 / 30 gün    : bugün dahil 7 / 30 gün içinde (bugün … bugün + 6 / bugün + 29) vadesi gelen kalan;
+//                    Konsinye ve Peşin birlikte (Pano'daki vade_tum ile aynı tanım).
 //  * Tahsilat (ay) : o ay içinde yapılan ödemelerin borca işlenen kısmı (Türkiye günü).
+//
+// Vadesi geçmiş ve 7 / 30 gün rakamlarının Konsinye / Peşin payları da modelde durur (PDF, 7 / 30 gün
+// kutularının altına bu kırılımı yazar). Bu rakamlar veri.pano'dan (vade, vade_tum) DEĞİL, hücrelerden
+// toplanır: pano bölümü sorumluya göre süzülmez; oradan alınsaydı bir sorumlunun raporu şirket
+// genelinin rakamını yazardı.
 
 export type RaporTuru = 'kisa' | 'ozet' | 'ayrintili'
 
@@ -83,11 +90,18 @@ export interface TahsilatDurumu {
     kalan: number
     pesinKalan: number
     vadeliKalan: number
+    /** vadesi geçmiş kalan, iki taraf birlikte (= gecikmisPesin + gecikmisVadeli) */
     gecikmis: number
     gecikmisPesin: number
     gecikmisVadeli: number
+    /** bugün dahil 7 gün içinde vadesi gelen kalan, iki taraf birlikte (= gun7Vadeli + gun7Pesin) */
     gun7: number
+    gun7Vadeli: number
+    gun7Pesin: number
+    /** bugün dahil 30 gün içinde vadesi gelen kalan, iki taraf birlikte (= gun30Vadeli + gun30Pesin) */
     gun30: number
+    gun30Vadeli: number
+    gun30Pesin: number
   }
   /** vadesi gelmemiş · 1–30 · 31–60 · 61–90 · 90+ gün; toplamı = kalan */
   yaslandirma: Array<{ ad: string; tutar: number }>
@@ -183,7 +197,7 @@ export function tahsilatDurumuKur(veri: RaporVerisi, bugun: string, secenek: Rap
   const kapsamda = firmalar.map((f) => sorumluUyar(secenek.sorumlu, f.sorumlu))
   const idIndeksi = new Map(firmalar.map((f, i) => [f.firm_id, i]))
 
-  const ozet = { gecikmisPesin: 0, gecikmisVadeli: 0, gun7: 0, gun30: 0 }
+  const ozet = { gecikmisPesin: 0, gecikmisVadeli: 0, gun7Pesin: 0, gun7Vadeli: 0, gun30Pesin: 0, gun30Vadeli: 0 }
   const yas = [0, 0, 0, 0, 0]
   const kategori = new Map<string, { borc: number; kalan: number; gecikmis: number; firmalar: Set<number> }>()
   const ayBorc = new Map<string, { borc: number; kalan: number }>()
@@ -221,9 +235,14 @@ export function tahsilatDurumuKur(veri: RaporVerisi, bugun: string, secenek: Rap
     } else {
       yas[0] += kalan
       if (f.enYakinVade === null || vade < f.enYakinVade) f.enYakinVade = vade
-      if (taraf === 'VADELI') {
-        if (vade <= gun7Son) ozet.gun7 += kalan
-        if (vade <= gun30Son) ozet.gun30 += kalan
+      // 7 / 30 gün: iki taraf da sayılır (bugün ≤ vade ≤ pencerenin son günü); taraf payları ayrı tutulur
+      if (vade <= gun7Son) {
+        if (taraf === 'PESIN') ozet.gun7Pesin += kalan
+        else ozet.gun7Vadeli += kalan
+      }
+      if (vade <= gun30Son) {
+        if (taraf === 'PESIN') ozet.gun30Pesin += kalan
+        else ozet.gun30Vadeli += kalan
       }
     }
   }
@@ -348,8 +367,12 @@ export function tahsilatDurumuKur(veri: RaporVerisi, bugun: string, secenek: Rap
       gecikmis: ozet.gecikmisPesin + ozet.gecikmisVadeli,
       gecikmisPesin: ozet.gecikmisPesin,
       gecikmisVadeli: ozet.gecikmisVadeli,
-      gun7: ozet.gun7,
-      gun30: ozet.gun30,
+      gun7: ozet.gun7Vadeli + ozet.gun7Pesin,
+      gun7Vadeli: ozet.gun7Vadeli,
+      gun7Pesin: ozet.gun7Pesin,
+      gun30: ozet.gun30Vadeli + ozet.gun30Pesin,
+      gun30Vadeli: ozet.gun30Vadeli,
+      gun30Pesin: ozet.gun30Pesin,
     },
     yaslandirma: [
       { ad: 'Vadesi gelmemiş', tutar: yas[0] },

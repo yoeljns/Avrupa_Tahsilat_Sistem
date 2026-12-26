@@ -1,5 +1,5 @@
 import { Tags } from 'lucide-react'
-import MigrationNeeded, { isMissingRelationError } from '@/components/MigrationNeeded'
+import MigrationNeeded, { gocEksikMi } from '@/components/MigrationNeeded'
 import KategoriPaneli from '@/components/yonetim/KategoriPaneli'
 import PageHeader from '@/components/ui/PageHeader'
 import { isAdminRole, requireRole } from '@/lib/auth'
@@ -16,7 +16,7 @@ export default async function KategorilerPage() {
   try {
     veri = await kategoriYonetimi(supabase)
   } catch (e) {
-    if (isMissingRelationError(e)) return <MigrationNeeded />
+    if (gocEksikMi('Yönetim → Kategoriler', e)) return <MigrationNeeded />
     throw e
   }
 

@@ -26,7 +26,12 @@ export interface TakvimFirmaSatiri {
   once_gecikmis?: number
   /** 0012: seçili aydan SONRAKİ vadelerin gecikmiş kısmı (geçmiş bir ay görüntülenirken) */
   sonra_gecikmis?: number
-  /** 0012: kalanın ve gecikmişin taraf kırılımı (iki taraf birlikte görünümde) */
+  /**
+   * 0012: kalanın ve gecikmişin taraf kırılımı (iki taraf birlikte görünümde). Bu dört alanı
+   * henüz HİÇBİR EKRAN okumuyor; entegrasyon testleri (takvim.int.test.ts) çapraz denetim için
+   * kullanır: iki parçanın toplamı firmanın kalanı / gecikmişidir, tek taraflı çağrıyla ve
+   * gecikme dökümünün taraf toplamıyla tutar. Silmeyin: sıradaki paket ekranda kullanacak.
+   */
   kalan_vadeli?: number
   kalan_pesin?: number
   gecikmis_vadeli?: number

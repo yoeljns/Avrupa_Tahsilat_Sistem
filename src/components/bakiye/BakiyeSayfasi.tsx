@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import MigrationNeeded, { isMissingRelationError } from '@/components/MigrationNeeded'
+import MigrationNeeded, { gocEksikMi } from '@/components/MigrationNeeded'
 import OzetSeridi, { type OzetOgesi } from '@/components/takvim/OzetSeridi'
 import { isStaffRole, requireUser } from '@/lib/auth'
 import { bakiyeModeliKur } from '@/lib/bakiye/model'
@@ -24,7 +24,7 @@ export default async function BakiyeSayfasi() {
     veri = await bakiyeVerisi(supabase, 'VADELI')
   } catch (e) {
     // 0009 henüz uygulanmamışsa (fonksiyon yok) kurulum uyarısı gösterilir
-    if (isMissingRelationError(e)) return <MigrationNeeded />
+    if (gocEksikMi('Borçlar → Bakiye tablosu', e)) return <MigrationNeeded />
     throw e
   }
 

@@ -1,14 +1,14 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import { tamYol } from '@/lib/adres'
+import { useYenile } from '@/lib/gezinme/yenile'
 
 export default function RecomputeButton() {
-  const router = useRouter()
+  const yenile = useYenile()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -24,7 +24,7 @@ export default function RecomputeButton() {
         return
       }
       toast('Tüm firmalar yeniden hesaplandı.')
-      router.refresh()
+      yenile()
     } catch {
       setError('Sunucuya ulaşılamadı.')
     } finally {

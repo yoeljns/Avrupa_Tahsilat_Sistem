@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { apiSession } from '@/lib/auth'
 import { kapsamOku } from '@/lib/borclar/istek'
-import { isMissingRelationError } from '@/lib/gocEksik'
+import { gocEksikMi } from '@/lib/gocEksik'
 import { gecikmeDokumu } from '@/lib/queries'
 import { createServerSupabase } from '@/lib/supabase/server'
 
@@ -26,7 +26,8 @@ export async function GET(req: Request) {
     const veri = await gecikmeDokumu(await createServerSupabase(), kapsam)
     return NextResponse.json(veri, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (e) {
-    if (isMissingRelationError(e)) {
+    // Asıl hata sunucu günlüğüne yazılır; yanıt ham veritabanı iletisi taşımaz
+    if (gocEksikMi('borclar/gecikme', e)) {
       return NextResponse.json(
         { error: 'Veritabanı güncellemesi (0012) henüz uygulanmamış; gecikme dökümü şimdilik açılamıyor.', kod: 'goc_gerekli' },
         { status: 503 },

@@ -1,13 +1,13 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { tamYol } from '@/lib/adres'
+import { useYenile } from '@/lib/gezinme/yenile'
 
 // Veri sıfırlama paneli — yalnız yy@avrupagroup.com görür (sayfa tarafında da korunur).
 
 export default function ResetDataPanel() {
-  const router = useRouter()
+  const yenile = useYenile()
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -32,7 +32,7 @@ export default function ResetDataPanel() {
         `Sıfırlama tamamlandı: ${s.invoices} irsaliye, ${s.payments} ödeme, ${s.runs} mutabakat koşusu ve ${s.batches} içe aktarma kaydı silindi.`,
       )
       setConfirm('')
-      router.refresh()
+      yenile()
     } catch {
       setError('Sunucuya ulaşılamadı.')
     } finally {

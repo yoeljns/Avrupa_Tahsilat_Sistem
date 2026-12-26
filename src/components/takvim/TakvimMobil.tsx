@@ -13,6 +13,9 @@ interface Props {
   onGecikmis: (t: GecikmisTiklamasi) => void
 }
 
+// "… gecikmiş" düğmesi parmakla basılır: en az 24 px yüksekliğindedir (16 px satır + üstte ve altta 4 px)
+const GECIKMIS_DUGMESI = 'min-h-6 py-1 text-xs font-medium tabular-nums text-red-600 ' + TIKLANIR_RAKAM
+
 /** Dar ekran: her firma bir kart; ayın vadeleri renkli çipler. Çip → kalemler, "gecikmiş" → döküm. */
 export default function TakvimMobil({ satirlar, sutunlar, bugun, onHucre, onGecikmis }: Props) {
   const toplam = satirlar.reduce((t, f) => ({ kalan: t.kalan + f.toplam_kalan, gecikmis: t.gecikmis + f.gecikmis }), { kalan: 0, gecikmis: 0 })
@@ -37,11 +40,7 @@ export default function TakvimMobil({ satirlar, sutunlar, bugun, onHucre, onGeci
               <div className="shrink-0 text-right">
                 <p className="text-sm font-semibold tabular-nums text-slate-900">{eurTam(f.toplam_kalan)}</p>
                 {f.gecikmis > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => onGecikmis({ firma: f, parca: 'tum', tutar: f.gecikmis })}
-                    className={'py-0.5 text-xs font-medium tabular-nums text-red-600 ' + TIKLANIR_RAKAM}
-                  >
+                  <button type="button" onClick={() => onGecikmis({ firma: f, parca: 'tum', tutar: f.gecikmis })} className={GECIKMIS_DUGMESI}>
                     {eurTam(f.gecikmis)} gecikmiş
                   </button>
                 )}
@@ -73,11 +72,7 @@ export default function TakvimMobil({ satirlar, sutunlar, bugun, onHucre, onGeci
         <div className="shrink-0 text-right">
           <p className="text-sm font-semibold tabular-nums text-slate-900">{eurTam(toplam.kalan)}</p>
           {toplam.gecikmis > 0 && (
-            <button
-              type="button"
-              onClick={() => onGecikmis({ firma: null, parca: 'tum', tutar: toplam.gecikmis })}
-              className={'py-0.5 text-xs font-medium tabular-nums text-red-600 ' + TIKLANIR_RAKAM}
-            >
+            <button type="button" onClick={() => onGecikmis({ firma: null, parca: 'tum', tutar: toplam.gecikmis })} className={GECIKMIS_DUGMESI}>
               {eurTam(toplam.gecikmis)} gecikmiş
             </button>
           )}

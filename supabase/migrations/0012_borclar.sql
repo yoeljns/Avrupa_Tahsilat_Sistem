@@ -1,11 +1,16 @@
 -- ============================================================================
--- 0012_borclar.sql — BORÇLAR: tek tablo (iki taraf birlikte) ve gecikme dökümü
+-- 0012_borclar.sql — BORÇLAR: tek tablo (iki taraf birlikte), gecikme dökümü ve
+--                    "vadesi geçmiş" rakamlarında iki tarafın birlikte sayılması
 --
 --   * rpc_takvim: p_side NULL verilirse Konsinye ve Peşin tarafı BİRLİKTE döner
 --     (hücre = firmanın o gündeki bütün borçları). Taraf verilen çağrı eskisi
 --     gibidir. Yeni bilgiler yalnız YENİ anahtarlarla gelir:
 --       ozet.taraflar        : süzgeçli görünümün taraf kırılımı (kalan, gecikmiş,
 --                              yaşlandırma dilimleri)
+--       ay_taraflar          : seçili ayın taraf kırılımı (borç, ödeme, kalan,
+--                              gecikmiş) — ay_ozet ile AYNI ay penceresi ve satır
+--                              kümesi; taraf verilmeyen çağrıda iki tarafın toplamı
+--                              ay_ozet'tir
 --       kategoriler_tum      : taraftan ve süzgeçten bağımsız kategori × taraf
 --                              toplamları (süzgeç düğmeleri)
 --       firma satırında      : once_gecikmis, sonra_gecikmis (seçili aydan önceki /
@@ -17,26 +22,72 @@
 --   * rpc_taksit_kalemleri: bir firmanın bir vade aralığındaki taksitleri (fiş no,
 --     irsaliye tarihi, vade, kategori, borç, ödenen, kalan). Satır sınırlıdır;
 --     toplamlar sınırdan bağımsız olarak TÜM satırlar üzerinden hesaplanır.
+--   * rpc_pano_ozeti: yeni anahtar vade_tum — vade pencereleri (gecikmiş, 7 gün,
+--     30 gün) Konsinye ve Peşin tarafı BİRLİKTE, taraf kırılımıyla. Eski "vade"
+--     anahtarı (yalnız Konsinye tarafı) aynen durur.
+--   * rpc_firma_listesi: firma satırında yeni anahtarlar gecikmis_tum (iki taraf
+--     birlikte), gecikmis_pesin (bunun Peşin kısmı) ve ilk_vade_tum (taraf
+--     ayırmadan ilk açık vade). Eski gecikmis / ilk_vade (yalnız Konsinye tarafı)
+--     aynen durur.
 --
 --   Gecikmiş tanımı her yerde tektir: vade < bugün VE kalan > 0. "Bugün" çağıran
---   tarafından verilir (Türkiye günü).
+--   tarafından verilir (Türkiye günü). Koşul rpc_takvim, rpc_gecikme_dokumu ve
+--   rpc_taksit_kalemleri'nde HARFİYEN aynı yazılır: "due_date < p_bugun and
+--   kalan > 0" (kalan = remaining_eur_cents) — gecikmiş toplamlarının süzgecinde,
+--   dökümün satır kümesinde ve "yalnız gecikmiş" kalem süzgecinde. Yaşlandırma
+--   dilimleri aynı koşulun gün aralığına bölünmüş halidir ("kalan > 0 and
+--   p_bugun - due_date between ..."). rpc_pano_ozeti ve rpc_firma_listesi de aynı
+--   koşulu kullanır: satır kümeleri "kalan > 0" taksitlerdir, süzgeç "vade < bugün".
 --
---   Üç fonksiyon da rpc_takvim ile AYNI satır kümesinden okur: kalanı hesaplanmış
---   taksitler (installments.remaining_eur_cents is not null) + irsaliyenin etkin
---   kategorisi. v_installments_scope ile aynı kümedir; görünüm yerine tablolar
---   okunur ki rakamlar rpc_takvim ile birebir tutsun (ve 0005'teki gibi hızlı olsun).
+--   DEĞİŞMEZ: installments.remaining_eur_cents hiçbir zaman eksi değildir. Bunu
+--   hesap motoru sağlar (src/lib/engine/reconcile.ts); veritabanında CHECK yoktur.
+--   Değişmez geçerliyken "kalan > 0" koşulu hiçbir toplamı değiştirmez: eski
+--   anahtarlar eski değerlerini verir. Bir gün eksi kalan yazılırsa (elle düzeltme
+--   vb.) gecikmiş rakamları yine dökümle kuruşu kuruşuna aynı kalır. Koşul yalnız
+--   GECİKMİŞ toplamlarını korur: kalan toplamları, gün hücreleri (gunler) ve
+--   firmanın listeye girme koşulu net toplamdır; eksi kalan onları azaltır
+--   (ekran ay içi gecikmişi gün hücrelerinden türetir).
+--
+--   rpc_takvim, rpc_gecikme_dokumu ve rpc_taksit_kalemleri AYNI satır kümesinden
+--   okur: kalanı hesaplanmış taksitler (installments.remaining_eur_cents is not
+--   null) + irsaliyenin etkin kategorisi. v_installments_scope ile aynı kümedir;
+--   görünüm yerine tablolar okunur ki rakamlar rpc_takvim ile birebir tutsun (ve
+--   0005'teki gibi hızlı olsun). rpc_pano_ozeti / rpc_firma_listesi'ndeki yeni
+--   anahtarlar eski "vade" / "gecikmis" anahtarlarının okuduğu kümeden okur
+--   (kalanı > 0 olan taksitler), yalnız taraf süzgeci yoktur. Taksitin firması
+--   irsaliyesinin firmasıdır (içe aktarma bunu korur); bu yüzden iki küme aynı
+--   gecikmişi verir.
 --
 --   SECURITY INVOKER (varsayılan): installments / invoices / firms üzerindeki RLS
 --   çağıranın kimliğiyle uygulanır — pazarlamacı yalnız kendi firmalarını alır.
 --
--- GERİ UYUM: rpc_takvim'in imzası aynıdır; taraf gönderen önceki sürüm aynı
--- anahtarları aynı değerlerle alır (yalnız fazladan anahtar görür). Diğer ikisi
--- YENİ fonksiyondur. Tablo, kolon ya da veri değişmez.
+-- GERİ UYUM: imzalar aynıdır; hiçbir eski anahtarın anlamı ya da değeri değişmez,
+-- yalnız YENİ anahtar eklenir. rpc_takvim'e taraf gönderen önceki sürüm aynı
+-- anahtarları aynı değerlerle alır. rpc_pano_ozeti (son tanımı 0008) ve
+-- rpc_firma_listesi (son tanımı 0005) aynı gövde ve aynı niteliklerle (SQL, STABLE,
+-- SECURITY INVOKER, search_path = public, pg_temp) yeniden kurulur; hibeleri
+-- değişmez. rpc_rapor_verisi (0010) Pano özetini içine aldığı için vade_tum
+-- raporun "pano" bölümünde de görünür; başka hiçbir şey değişmez.
+-- rpc_gecikme_dokumu ve rpc_taksit_kalemleri YENİ fonksiyondur. Tablo, kolon ya
+-- da veri değişmez.
 --
--- GERİ ALMA (gerekirse, elle): 0008_duzeltmeler.sql içindeki rpc_takvim tanımını
--- yeniden çalıştırın; sonra
---   drop function if exists public.rpc_gecikme_dokumu(date, text, text[], uuid, date, date);
---   drop function if exists public.rpc_taksit_kalemleri(date, uuid, date, date, text, text[], boolean, integer);
+-- UYARI — GÖÇLER SIRAYLA ÇALIŞIR: "create or replace function" gövdeyi o dosyadaki
+-- haliyle YENİDEN yazar. Bu göçten sonra ESKİ bir göç dosyasını tek başına yeniden
+-- çalıştırmak (0005, 0006, 0007, 0008) rpc_takvim / rpc_pano_ozeti /
+-- rpc_firma_listesi'nin eski gövdesini geri getirir; yeni anahtarlar kaybolur.
+-- Göç dosyaları her zaman numara sırasıyla ve SON dosyaya kadar çalıştırılır.
+--
+-- GERİ ALMA (gerekirse, elle). Dosyaların TAMAMINI değil, yalnız adı geçen
+-- "create or replace function ... $$;" deyimlerini yeniden çalıştırın (0005'in
+-- tamamı, sonraki göçlerin değiştirdiği politika ve fonksiyonları da eski haline
+-- döndürür):
+--   1) 0008_duzeltmeler.sql içindeki rpc_takvim ve rpc_pano_ozeti tanımları
+--   2) 0005_hiz_rls.sql içindeki rpc_firma_listesi tanımı
+--   3) comment on function public.rpc_takvim(text, date, date, date, text[]) is null;
+--      drop function if exists public.rpc_gecikme_dokumu(date, text, text[], uuid, date, date);
+--      drop function if exists public.rpc_taksit_kalemleri(date, uuid, date, date, text, text[], boolean, integer);
+--      notify pgrst, 'reload schema';
+-- Hibeler "create or replace" ile korunur; yeniden vermek gerekmez.
 -- Yeni uygulama sürümü yayındayken geri almayın (Borçlar sayfası bunlara bağlıdır).
 --
 -- SIRA: bu göç, onu kullanan uygulama sürümünden ÖNCE uygulanır.
@@ -80,18 +131,20 @@ begin
   s as (
     select * from t1
     where p_kategoriler is null or cardinality(p_kategoriler) = 0 or t1.kategori = any (p_kategoriler)),
+  -- Gecikmiş = vade < bugün VE kalan > 0: aşağıdaki HER gecikmiş toplamında aynı iki koşul
+  -- (rpc_gecikme_dokumu ve rpc_taksit_kalemleri ile harfiyen aynı; bkz. dosya başı "DEĞİŞMEZ").
   fa as (
     select s.firm_id,
       sum(s.borc) as toplam_borc, sum(s.odeme) as toplam_odeme, sum(s.kalan) as toplam_kalan,
       coalesce(sum(s.kalan) filter (where s.due_date < p_ay_bas), 0) as once_kalan,
       coalesce(sum(s.kalan) filter (where s.due_date > p_ay_son), 0) as sonra_kalan,
-      coalesce(sum(s.kalan) filter (where s.due_date < p_bugun), 0) as gecikmis,
-      coalesce(sum(s.kalan) filter (where s.due_date < p_bugun and s.due_date < p_ay_bas), 0) as once_gecikmis,
-      coalesce(sum(s.kalan) filter (where s.due_date < p_bugun and s.due_date > p_ay_son), 0) as sonra_gecikmis,
+      coalesce(sum(s.kalan) filter (where s.due_date < p_bugun and s.kalan > 0), 0) as gecikmis,
+      coalesce(sum(s.kalan) filter (where s.due_date < p_bugun and s.kalan > 0 and s.due_date < p_ay_bas), 0) as once_gecikmis,
+      coalesce(sum(s.kalan) filter (where s.due_date < p_bugun and s.kalan > 0 and s.due_date > p_ay_son), 0) as sonra_gecikmis,
       coalesce(sum(s.kalan) filter (where s.taraf = 'VADELI'), 0) as kalan_vadeli,
       coalesce(sum(s.kalan) filter (where s.taraf = 'PESIN'), 0) as kalan_pesin,
-      coalesce(sum(s.kalan) filter (where s.due_date < p_bugun and s.taraf = 'VADELI'), 0) as gecikmis_vadeli,
-      coalesce(sum(s.kalan) filter (where s.due_date < p_bugun and s.taraf = 'PESIN'), 0) as gecikmis_pesin,
+      coalesce(sum(s.kalan) filter (where s.due_date < p_bugun and s.kalan > 0 and s.taraf = 'VADELI'), 0) as gecikmis_vadeli,
+      coalesce(sum(s.kalan) filter (where s.due_date < p_bugun and s.kalan > 0 and s.taraf = 'PESIN'), 0) as gecikmis_pesin,
       coalesce(bool_or(s.tarihsiz and s.kalan > 0), false) as tarihsiz
     from s group by s.firm_id),
   ga as (
@@ -107,7 +160,7 @@ begin
       coalesce(sum(s.borc), 0) as borc,
       coalesce(sum(s.odeme), 0) as odenen,
       coalesce(sum(s.kalan), 0) as kalan,
-      coalesce(sum(s.kalan) filter (where s.due_date < p_bugun), 0) as gecikmis,
+      coalesce(sum(s.kalan) filter (where s.due_date < p_bugun and s.kalan > 0), 0) as gecikmis,
       coalesce(sum(s.kalan) filter (where s.due_date between p_bugun and p_bugun + 6), 0) as yakin_7,
       coalesce(sum(s.kalan) filter (where s.kalan > 0 and s.due_date >= p_bugun), 0) as yas_gelmemis,
       coalesce(sum(s.kalan) filter (where s.kalan > 0 and p_bugun - s.due_date between 1 and 30), 0) as yas_1_30,
@@ -115,14 +168,23 @@ begin
       coalesce(sum(s.kalan) filter (where s.kalan > 0 and p_bugun - s.due_date between 61 and 90), 0) as yas_61_90,
       coalesce(sum(s.kalan) filter (where s.kalan > 0 and p_bugun - s.due_date > 90), 0) as yas_90p,
       count(distinct s.firm_id) filter (where s.kalan > 0) as firma
-    from s group by s.taraf)
+    from s group by s.taraf),
+  -- seçili ayın taraf kırılımı: ay_ozet ile AYNI satır kümesi (ay penceresi + süzgeçler)
+  ayt as (
+    select s.taraf,
+      coalesce(sum(s.borc), 0) as borc,
+      coalesce(sum(s.odeme), 0) as odeme,
+      coalesce(sum(s.kalan), 0) as kalan,
+      coalesce(sum(s.kalan) filter (where s.due_date < p_bugun and s.kalan > 0), 0) as gecikmis
+    from s where s.due_date between p_ay_bas and p_ay_son
+    group by s.taraf)
   select jsonb_build_object(
     'run_id', (select v.run_id from public.v_current_run v),
     'ozet', (select jsonb_build_object(
         'toplam_borc', coalesce(sum(s.borc), 0),
         'toplam_odenen', coalesce(sum(s.odeme), 0),
         'toplam_kalan', coalesce(sum(s.kalan), 0),
-        'gecikmis', coalesce(sum(s.kalan) filter (where s.due_date < p_bugun), 0),
+        'gecikmis', coalesce(sum(s.kalan) filter (where s.due_date < p_bugun and s.kalan > 0), 0),
         'yakin_7', coalesce(sum(s.kalan) filter (where s.due_date between p_bugun and p_bugun + 6), 0),
         'tarihsiz_adet', count(*) filter (where s.tarihsiz and s.kalan > 0),
         'yas_0_30', coalesce(sum(s.kalan) filter (where s.kalan > 0 and p_bugun - s.due_date <= 30), 0),
@@ -144,8 +206,14 @@ begin
         'borc', coalesce(sum(s.borc), 0),
         'odeme', coalesce(sum(s.odeme), 0),
         'kalan', coalesce(sum(s.kalan), 0),
-        'gecikmis', coalesce(sum(s.kalan) filter (where s.due_date < p_bugun), 0))
+        'gecikmis', coalesce(sum(s.kalan) filter (where s.due_date < p_bugun and s.kalan > 0), 0))
       from s where s.due_date between p_ay_bas and p_ay_son),
+    -- 0012: seçili ayın taraf kırılımı — { "VADELI": {...}, "PESIN": {...} }; o ayda satırı olmayan
+    -- taraf yer almaz (ozet.taraflar ile aynı kural). Taraf verilmeyen çağrıda toplamı ay_ozet'tir.
+    'ay_taraflar', coalesce((
+      select jsonb_object_agg(ayt.taraf, jsonb_build_object(
+        'borc', ayt.borc, 'odeme', ayt.odeme, 'kalan', ayt.kalan, 'gecikmis', ayt.gecikmis))
+      from ayt), '{}'::jsonb),
     'aylar', coalesce((
       select jsonb_agg(jsonb_build_object('ay', m.ay, 'borc', m.borc, 'kalan', m.kalan) order by m.ay)
       from (select to_char(s.due_date, 'YYYY-MM') as ay, sum(s.borc) as borc, sum(s.kalan) as kalan
@@ -154,7 +222,7 @@ begin
       select jsonb_agg(jsonb_build_object('kod', k.kategori, 'borc', k.borc, 'kalan', k.kalan,
                                           'gecikmis', k.gecikmis, 'firma', k.firma) order by k.kategori)
       from (select t1.kategori, sum(t1.borc) as borc, sum(t1.kalan) as kalan,
-                   coalesce(sum(t1.kalan) filter (where t1.due_date < p_bugun), 0) as gecikmis,
+                   coalesce(sum(t1.kalan) filter (where t1.due_date < p_bugun and t1.kalan > 0), 0) as gecikmis,
                    count(distinct t1.firm_id) as firma
             from t1 group by t1.kategori) k), '[]'::jsonb),
     -- 0012: taraftan ve süzgeçten bağımsız (Tümü · Konsinye tarafı · Peşin tarafı · kategoriler)
@@ -162,7 +230,7 @@ begin
       select jsonb_agg(jsonb_build_object('kod', k.kategori, 'taraf', k.taraf, 'borc', k.borc, 'kalan', k.kalan,
                                           'gecikmis', k.gecikmis, 'firma', k.firma) order by k.kategori, k.taraf)
       from (select t0.kategori, t0.taraf, sum(t0.borc) as borc, sum(t0.kalan) as kalan,
-                   coalesce(sum(t0.kalan) filter (where t0.due_date < p_bugun), 0) as gecikmis,
+                   coalesce(sum(t0.kalan) filter (where t0.due_date < p_bugun and t0.kalan > 0), 0) as gecikmis,
                    count(distinct t0.firm_id) as firma
             from t0 group by t0.kategori, t0.taraf) k), '[]'::jsonb),
     'firmalar', coalesce((
@@ -222,8 +290,7 @@ begin
     select t.firm_id, t.side as taraf, t.due_date, t.remaining_eur_cents as kalan
     from public.installments t
     join public.invoices i on i.id = t.invoice_id
-    where t.remaining_eur_cents > 0
-      and t.due_date < p_bugun
+    where t.due_date < p_bugun and t.remaining_eur_cents > 0
       and (p_side is null or t.side = p_side)
       and (p_firm_id is null or t.firm_id = p_firm_id)
       and (p_vade_bas is null or t.due_date >= p_vade_bas)
@@ -305,7 +372,7 @@ begin
       and (p_side is null or t.side = p_side)
       and (p_vade_bas is null or t.due_date >= p_vade_bas)
       and (p_vade_son is null or t.due_date <= p_vade_son)
-      and (not coalesce(p_yalniz_gecikmis, false) or (t.remaining_eur_cents > 0 and t.due_date < p_bugun))
+      and (not coalesce(p_yalniz_gecikmis, false) or (t.due_date < p_bugun and t.remaining_eur_cents > 0))
       and (p_kategoriler is null or cardinality(p_kategoriler) = 0
            or coalesce(i.sale_type_override, i.sale_type_auto) = any (p_kategoriler))),
   sirali as (
@@ -320,7 +387,7 @@ begin
         'borc', coalesce(sum(s.borc), 0),
         'odeme', coalesce(sum(s.odeme), 0),
         'kalan', coalesce(sum(s.kalan), 0),
-        'gecikmis', coalesce(sum(s.kalan) filter (where s.due_date < p_bugun), 0))
+        'gecikmis', coalesce(sum(s.kalan) filter (where s.due_date < p_bugun and s.kalan > 0), 0))
       from s),
     'sinir', v_sinir,
     'kesildi', (select count(*) > v_sinir from s),
@@ -339,14 +406,154 @@ comment on function public.rpc_taksit_kalemleri(date, uuid, date, date, text, te
   'Bir firmanın bir vade aralığındaki taksit kalemleri (fiş no, vade, kategori, borç, ödenen, kalan); toplamlar satır sınırından bağımsız.';
 
 -- ---------------------------------------------------------------------------
--- 4) Hibeler — 0011'den beri yeni fonksiyonlar API rollerine KAPALI doğar
+-- 4) Pano özeti: vade pencereleri iki taraf birlikte (yeni anahtar vade_tum)
+--    Gövde 0008_duzeltmeler.sql'deki tanımın AYNISIDIR; yalnız sona vade_tum
+--    eklenmiştir. Nitelikler de aynıdır (SQL, STABLE, SECURITY INVOKER,
+--    search_path) — "create or replace" yazılmayan niteliği varsayılana döndürür.
+-- ---------------------------------------------------------------------------
+create or replace function public.rpc_pano_ozeti(p_bugun date)
+returns jsonb
+language sql stable
+set search_path = public, pg_temp
+as $$
+  with r as (select (select v.run_id from public.v_current_run v) as run_id)
+  select jsonb_build_object(
+    'run_id', r.run_id,
+    'kosu', (select jsonb_build_object(
+               'started_at', k.started_at, 'finished_at', k.finished_at,
+               'triggered_by', k.triggered_by, 'trigger_kind', k.trigger_kind, 'stats', k.stats)
+             from public.recon_runs k where k.id = r.run_id),
+    'bakiye', (select jsonb_build_object(
+                 'pesin_acik', coalesce(sum(b.pesin_open_eur_cents), 0),
+                 'vadeli_acik', coalesce(sum(b.vadeli_open_eur_cents), 0),
+                 'alacak', coalesce(sum(b.credit_eur_cents), 0),
+                 'toplam_borc', coalesce(sum(b.total_debt_eur_cents), 0),
+                 'toplam_odenen', coalesce(sum(b.total_paid_eur_cents), 0),
+                 'borclu_firma', count(*) filter (where b.pesin_open_eur_cents + b.vadeli_open_eur_cents > 0))
+               from public.firm_balances b where b.run_id = r.run_id),
+    'vade', (select jsonb_build_object(
+               'gecikmis', coalesce(sum(t.remaining_eur_cents) filter (where t.due_date < p_bugun), 0),
+               -- 0008: bugün dahil 7 / 30 gün (takvimle aynı tanım; eskiden 8 / 31 gündü)
+               'gun7', coalesce(sum(t.remaining_eur_cents) filter (where t.due_date between p_bugun and p_bugun + 6), 0),
+               'gun30', coalesce(sum(t.remaining_eur_cents) filter (where t.due_date between p_bugun and p_bugun + 29), 0))
+             from public.installments t
+             where t.side = 'VADELI' and t.remaining_eur_cents > 0),
+    'inceleme', (select jsonb_build_object('adet', count(*), 'tutar', coalesce(sum(v.amount_eur_cents), 0))
+                 from public.v_invoices_effective v
+                 where v.needs_review and not v.is_31_12 and not v.is_cancelled
+                   and not coalesce(v.excluded_override, v.is_excluded_firm)),
+    -- 0007: kategori başına açık borç ve gecikmiş (bugüne göre)
+    'kategoriler', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'kod', k.kod, 'ad', k.ad, 'kisa_ad', k.kisa_ad, 'renk', k.renk, 'taraf', k.taraf,
+        'sira', k.sira, 'aktif', k.aktif, 'panoda_kart', k.panoda_kart,
+        'acik', coalesce(a.acik, 0), 'gecikmis', coalesce(a.gecikmis, 0), 'firma', coalesce(a.firma, 0))
+        order by k.sira, k.kod)
+      from public.sale_categories k
+      left join (
+        select coalesce(i.sale_type_override, i.sale_type_auto) as kod,
+               sum(t.remaining_eur_cents) as acik,
+               coalesce(sum(t.remaining_eur_cents) filter (where t.due_date < p_bugun), 0) as gecikmis,
+               count(distinct t.firm_id) as firma
+        from public.installments t
+        join public.invoices i on i.id = t.invoice_id
+        where t.remaining_eur_cents > 0
+        group by 1) a on a.kod = k.kod
+      where k.taraf is not null), '[]'::jsonb),
+    -- 0012: vade pencereleri İKİ TARAF birlikte (Konsinye + Peşin) ve taraf kırılımı.
+    --   Pencereler 'vade' ile aynıdır (bugün dahil 7 / 30 gün); satır kümesi de aynıdır,
+    --   yalnız taraf süzgeci yoktur. Gecikmiş = vade < bugün VE kalan > 0.
+    --   taraflar.VADELI = 'vade'; her rakam = taraflar.VADELI + taraflar.PESIN.
+    --   İki taraf da HER ZAMAN yer alır (taksiti yoksa sıfırlarla).
+    'vade_tum', (select jsonb_build_object(
+               'gecikmis', coalesce(sum(t.remaining_eur_cents) filter (where t.due_date < p_bugun), 0),
+               'gun7', coalesce(sum(t.remaining_eur_cents) filter (where t.due_date between p_bugun and p_bugun + 6), 0),
+               'gun30', coalesce(sum(t.remaining_eur_cents) filter (where t.due_date between p_bugun and p_bugun + 29), 0),
+               'taraflar', jsonb_build_object(
+                 'VADELI', jsonb_build_object(
+                   'gecikmis', coalesce(sum(t.remaining_eur_cents) filter (where t.side = 'VADELI' and t.due_date < p_bugun), 0),
+                   'gun7', coalesce(sum(t.remaining_eur_cents) filter (where t.side = 'VADELI' and t.due_date between p_bugun and p_bugun + 6), 0),
+                   'gun30', coalesce(sum(t.remaining_eur_cents) filter (where t.side = 'VADELI' and t.due_date between p_bugun and p_bugun + 29), 0)),
+                 'PESIN', jsonb_build_object(
+                   'gecikmis', coalesce(sum(t.remaining_eur_cents) filter (where t.side = 'PESIN' and t.due_date < p_bugun), 0),
+                   'gun7', coalesce(sum(t.remaining_eur_cents) filter (where t.side = 'PESIN' and t.due_date between p_bugun and p_bugun + 6), 0),
+                   'gun30', coalesce(sum(t.remaining_eur_cents) filter (where t.side = 'PESIN' and t.due_date between p_bugun and p_bugun + 29), 0))))
+             from public.installments t
+             where t.remaining_eur_cents > 0))
+  from r
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 5) Firma listesi: gecikmiş ve ilk vade iki taraf birlikte (yeni anahtarlar)
+--    Gövde 0005_hiz_rls.sql'deki tanımın AYNISIDIR; yalnız "vt" ve üç yeni anahtar
+--    eklenmiştir (gecikmis_tum, gecikmis_pesin, ilk_vade_tum). Nitelikler aynıdır.
+--    gecikmis_tum − gecikmis_pesin = gecikmis (Konsinye tarafı).
+-- ---------------------------------------------------------------------------
+create or replace function public.rpc_firma_listesi(p_bugun date)
+returns jsonb
+language sql stable
+set search_path = public, pg_temp
+as $$
+  with r as (select (select v.run_id from public.v_current_run v) as run_id),
+  vd as (
+    select t.firm_id,
+      sum(t.remaining_eur_cents) filter (where t.due_date < p_bugun) as gecikmis,
+      min(t.due_date) as ilk_vade
+    from public.installments t
+    where t.side = 'VADELI' and t.remaining_eur_cents > 0
+    group by t.firm_id),
+  -- 0012: "vd" ile aynı küme, taraf süzgeci olmadan (Konsinye + Peşin).
+  -- Gecikmiş = vade < bugün VE kalan > 0.
+  vt as (
+    select t.firm_id,
+      sum(t.remaining_eur_cents) filter (where t.due_date < p_bugun) as gecikmis_tum,
+      sum(t.remaining_eur_cents) filter (where t.due_date < p_bugun and t.side = 'PESIN') as gecikmis_pesin,
+      min(t.due_date) as ilk_vade_tum
+    from public.installments t
+    where t.remaining_eur_cents > 0
+    group by t.firm_id)
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', f.id,
+      'kod', f.code_norm,
+      'ad', f.name,
+      'sehir', f.city,
+      'sorumlu', nullif(split_part(coalesce(f.pazarlamaci_email, ''), '@', 1), ''),
+      'oto', f.is_auto_created,
+      'pesin', coalesce(b.pesin_open_eur_cents, 0),
+      'vadeli', coalesce(b.vadeli_open_eur_cents, 0),
+      'alacak', coalesce(b.credit_eur_cents, 0),
+      'gecikmis', coalesce(vd.gecikmis, 0),
+      'ilk_vade', vd.ilk_vade,
+      -- 0012: iki taraf birlikte gecikmiş, bunun Peşin kısmı ve taraf ayırmadan ilk açık vade
+      'gecikmis_tum', coalesce(vt.gecikmis_tum, 0),
+      'gecikmis_pesin', coalesce(vt.gecikmis_pesin, 0),
+      'ilk_vade_tum', vt.ilk_vade_tum)
+    order by f.code_norm), '[]'::jsonb)
+  from public.firms f
+  cross join r
+  left join public.firm_balances b on b.run_id = r.run_id and b.firm_id = f.id
+  left join vd on vd.firm_id = f.id
+  left join vt on vt.firm_id = f.id
+  where not exists (
+    select 1 from public.excluded_firm_codes e
+    where public.fold_tr(e.code_norm) = public.fold_tr(f.code_norm))
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 6) Hibeler — 0011'den beri yeni fonksiyonlar API rollerine KAPALI doğar.
+--    Yeniden kurulan fonksiyonların hibeleri "create or replace" ile korunur;
+--    aynı hibeler önceki göçlerdeki gibi (0005 / 0007 / 0008) yeniden yazılır.
 -- ---------------------------------------------------------------------------
 revoke all on function public.rpc_takvim(text, date, date, date, text[]) from public, anon;
 revoke all on function public.rpc_gecikme_dokumu(date, text, text[], uuid, date, date) from public, anon;
 revoke all on function public.rpc_taksit_kalemleri(date, uuid, date, date, text, text[], boolean, integer) from public, anon;
+revoke all on function public.rpc_pano_ozeti(date) from public, anon;
+revoke all on function public.rpc_firma_listesi(date) from public, anon;
 
 grant execute on function public.rpc_takvim(text, date, date, date, text[]) to authenticated, service_role;
 grant execute on function public.rpc_gecikme_dokumu(date, text, text[], uuid, date, date) to authenticated, service_role;
 grant execute on function public.rpc_taksit_kalemleri(date, uuid, date, date, text, text[], boolean, integer) to authenticated, service_role;
+grant execute on function public.rpc_pano_ozeti(date) to authenticated, service_role;
+grant execute on function public.rpc_firma_listesi(date) to authenticated, service_role;
 
 notify pgrst, 'reload schema';

@@ -1,7 +1,6 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { ClipboardPaste, Plus, Search, Undo2 } from 'lucide-react'
 import Badge from '@/components/ui/Badge'
@@ -10,6 +9,7 @@ import Card, { CardTitle } from '@/components/ui/Card'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { Field, Input, Textarea } from '@/components/ui/Field'
 import { useToast } from '@/components/ui/Toast'
+import { useYenile } from '@/lib/gezinme/yenile'
 import { postJson } from '@/lib/istek'
 
 // Takip dışı firma kodları. Her değişiklik borç kapsamını değiştirir → tam hesap (birkaç saniye).
@@ -35,7 +35,7 @@ function kodlariAyikla(metin: string): string[] {
 }
 
 export default function ExcludedAdmin({ rows }: { rows: ExcludedRow[] }) {
-  const router = useRouter()
+  const yenile = useYenile()
   const toast = useToast()
   const [code, setCode] = useState('')
   const [note, setNote] = useState('')
@@ -65,7 +65,7 @@ export default function ExcludedAdmin({ rows }: { rows: ExcludedRow[] }) {
     setCode('')
     setNote('')
     setMetin('')
-    router.refresh()
+    yenile()
   }
 
   async function cikar(r: ExcludedRow) {
@@ -75,7 +75,7 @@ export default function ExcludedAdmin({ rows }: { rows: ExcludedRow[] }) {
     setCikarilacak(null)
     if (!s.ok) return toast(s.error, 'hata')
     toast(`${r.code} yeniden takibe alındı; hesap yenilendi.`)
-    router.refresh()
+    yenile()
   }
 
   const eklenebilir = toplu ? topluKodlar.length > 0 : code.trim().length >= 2

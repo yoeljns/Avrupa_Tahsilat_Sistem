@@ -24,21 +24,24 @@ export default function MigrationNeeded() {
             Supabase Dashboard → <strong>SQL Editor</strong>&apos;ü açın.
           </li>
           <li>
-            Repodaki <code className="rounded bg-amber-100 px-1">supabase/migrations</code> klasöründeki dosyaları{' '}
-            <strong>sırayla</strong> (0002&apos;den başlayıp en büyük numaralı dosyaya kadar, hiçbirini atlamadan) yapıştırıp her birinde <strong>Run</strong>{' '}
-            deyin. Daha önce çalıştırdıklarınızı yeniden çalıştırmak zarar vermez.
+            Repodaki <code className="rounded bg-amber-100 px-1">supabase/migrations</code> klasöründe <strong>henüz çalıştırmadığınız</strong> dosyaları numara
+            sırasıyla, <strong>son dosyaya kadar</strong> yapıştırıp her birinde <strong>Run</strong> deyin. Hangisinde kaldığınızı bilmiyorsanız 0002&apos;den
+            başlayın.
           </li>
           <li>
             Bu sayfaya dönüp yenileyin ve <strong>Pano → Yeniden Hesapla</strong>&apos;ya basın.
           </li>
         </ol>
         <p className="mt-3 text-xs text-amber-700">
-          Dosyalar güvenlidir; yanlışlıkla iki kez çalıştırmak sorun çıkarmaz. Verileriniz silinmez.
+          Verileriniz silinmez. 0002 numaralı dosya <code>cannot drop columns from view</code> hatası verirse daha önce uygulanmış demektir: hiçbir şey değişmez,
+          0003 ile devam edin. Eski bir dosyayı tek başına yeniden çalıştırmayın: sonraki dosyaların getirdiği yenilikleri geri alır (böyle olduysa kalan
+          dosyaları sırayla, son dosyaya kadar yeniden çalıştırın).
         </p>
       </YoneticiyeOzel>
     </div>
   )
 }
 
-// Hata tanıma saf yardımcıdır (src/lib/gocEksik.ts); eski içe aktarmalar için buradan da verilir.
-export { isMissingRelationError } from '@/lib/gocEksik'
+// Hata tanıma saf yardımcıdır (src/lib/gocEksik.ts); sayfalar kartla birlikte buradan alır.
+// `gocEksikMi(yer, hata)` tanıyı koyar ve asıl hatayı sunucu günlüğüne yazar.
+export { gocEksikMi } from '@/lib/gocEksik'

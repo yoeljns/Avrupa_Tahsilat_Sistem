@@ -1,5 +1,5 @@
 import { ListChecks } from 'lucide-react'
-import MigrationNeeded, { isMissingRelationError } from '@/components/MigrationNeeded'
+import MigrationNeeded, { gocEksikMi } from '@/components/MigrationNeeded'
 import KuralEditoru from '@/components/yonetim/KuralEditoru'
 import PageHeader from '@/components/ui/PageHeader'
 import { isAdminRole, requireRole } from '@/lib/auth'
@@ -39,7 +39,7 @@ export default async function KurallarPage({ searchParams }: { searchParams: Pro
       ),
     ])
   } catch (e) {
-    if (isMissingRelationError(e)) return <MigrationNeeded />
+    if (gocEksikMi('Yönetim → Tanıma Kuralları', e)) return <MigrationNeeded />
     throw e
   }
   const takipteki = taninmayan.filter((t) => !(t.excluded_override ?? t.is_excluded_firm))

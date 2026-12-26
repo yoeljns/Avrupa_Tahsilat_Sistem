@@ -1,11 +1,13 @@
 import Link from 'next/link'
-import MigrationNeeded, { isMissingRelationError } from '@/components/MigrationNeeded'
+import MigrationNeeded, { gocEksikMi } from '@/components/MigrationNeeded'
 import RecomputeButton from '@/components/RecomputeButton'
 import StatCard from '@/components/StatCard'
+import { BorcAyrintisiSaglayici, GecikmisDugmesi, type AyrintiIstegi } from '@/components/takvim/BorcAyrintisi'
 import { isStaffRole, requireUser } from '@/lib/auth'
 import { borclarAdresi } from '@/lib/borclar/adres'
 import { eur, todayISO, trDate, trDateTime } from '@/lib/format'
 import { tetikAdi } from '@/lib/kosuEtiketleri'
+import { panoKategoriMeta, panoVadeKartlari } from '@/lib/pano/vadeKartlari'
 import { panoOzeti, veriTazeligi, type PanoOzeti, type VeriTazeligi } from '@/lib/queries'
 import { renkOf } from '@/lib/renkler'
 import { createServerSupabase } from '@/lib/supabase/server'
@@ -17,15 +19,19 @@ export default async function DashboardPage() {
   const session = await requireUser()
   const staff = isStaffRole(session.role)
   const supabase = await createServerSupabase()
+  // "Bugün" (Türkiye günü) sayfada BİR KEZ hesaplanır; özet, tazelik uyarısı ve gecikme dökümü
+  // aynı güne bakar. Ayrı ayrı hesaplansaydı gece yarısı çevresinde tıklanan rakam ile dökümü
+  // farklı günlere düşerdi.
+  const bugun = todayISO()
 
   // TEK ağ turu: bakiyeler, vade pencereleri (bugüne göre canlı) ve inceleme sayısı.
   // Veri tazeliği aynı anda (paralel) sorulur; alınamazsa yalnız uyarı gösterilmez.
   let ozet: PanoOzeti
   let tazelik: VeriTazeligi | null
   try {
-    ;[ozet, tazelik] = await Promise.all([panoOzeti(supabase), veriTazeligi(supabase).catch(() => null)])
+    ;[ozet, tazelik] = await Promise.all([panoOzeti(supabase, bugun), veriTazeligi(supabase).catch(() => null)])
   } catch (e) {
-    if (isMissingRelationError(e)) return <MigrationNeeded />
+    if (gocEksikMi('Pano', e)) return <MigrationNeeded />
     throw e
   }
 
@@ -52,7 +58,6 @@ export default async function DashboardPage() {
   }
 
   const b = ozet.bakiye
-  const v = ozet.vade
   const reviewCount = ozet.inceleme?.adet ?? 0
   const reviewSum = ozet.inceleme?.tutar ?? 0
   const sonGuncelleme = (ozet.kosu?.stats?.son_firma_guncelleme as string | undefined) ?? ozet.kosu?.finished_at ?? ozet.kosu?.started_at
@@ -66,10 +71,29 @@ export default async function DashboardPage() {
           .map((k) => k.ad)
           .join(' + ') || varsayilan
   const kartlar = kategoriler.filter((k) => k.panoda_kart)
-  const taze = tazelikDurumu(tazelik, todayISO())
+  const taze = tazelikDurumu(tazelik, bugun)
 
+  // Vade kartları: 0012 göçü uygulanmışsa Konsinye + Peşin birlikte ve altında kırılım; değilse
+  // önceki kartlar (yalnız Konsinye, başlığında yazar). Karar saf işlevdedir: lib/pano/vadeKartlari.ts
+  const vade = panoVadeKartlari(ozet, eur)
+  // "Vadesi Geçmiş" rakamına tıklanınca: Borçlar'daki "Gecikmiş" kutusunun açtığı dökümün aynısı
+  // (bütün firmalar, iki taraf, süzgeçsiz). Dökümün toplamı tıklanan rakama eşit olmalıdır.
+  const dokumIstegi: AyrintiIstegi = {
+    tur: 'gecikme',
+    baslik: 'Gecikmiş borç',
+    aciklama: 'Tüm borçlar',
+    taraf: null,
+    kategoriler: null,
+    firma: null,
+    vadeBas: null,
+    vadeSon: null,
+    beklenen: vade.gecikmis.tutar,
+  }
+
+  // Sağlayıcı döküm penceresini taşır: GecikmisDugmesi onun ALTINDA değilse düz yazı çizer
+  // (tıklanmaz). Kategori rozetleri Pano özetinin kendi listesinden (ikinci veritabanı turu yok).
   return (
-    <div>
+    <BorcAyrintisiSaglayici bugun={bugun} meta={panoKategoriMeta(ozet.kategoriler)}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-lg font-bold text-slate-900">Pano</h1>
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-500">
@@ -120,9 +144,16 @@ export default async function DashboardPage() {
         <StatCard title="Konsinye Açık Borç" value={eur(b?.vadeli_acik ?? 0)} sub={adlar('VADELI', 'Konsinye + Konsinye Peşin')} />
         <StatCard title="Peşin Açık Borç" value={eur(b?.pesin_acik ?? 0)} sub={adlar('PESIN', 'Peşin') !== 'Peşin' ? adlar('PESIN', 'Peşin') : undefined} />
         <StatCard
-          title="Vadesi Geçmiş (Konsinye)"
-          value={eur(v?.gecikmis ?? 0)}
-          tone={(v?.gecikmis ?? 0) > 0 ? 'red' : 'default'}
+          title={vade.gecikmis.baslik}
+          value={
+            vade.gecikmis.tiklanir ? (
+              <GecikmisDugmesi istek={dokumIstegi}>{eur(vade.gecikmis.tutar)}</GecikmisDugmesi>
+            ) : (
+              eur(vade.gecikmis.tutar)
+            )
+          }
+          sub={vade.gecikmis.alt}
+          tone={vade.gecikmis.ton}
         />
         <StatCard
           title="Alacak Bakiyesi"
@@ -131,8 +162,8 @@ export default async function DashboardPage() {
           tone="green"
         />
         {/* Takvimle aynı tanım: bugün dahil 7 / 30 gün (0008 öncesi Pano 8 / 31 gün sayıyordu) */}
-        <StatCard title="7 Gün İçinde Vadesi Gelen" value={eur(v?.gun7 ?? 0)} sub="Konsinye · bugün dahil" tone={(v?.gun7 ?? 0) > 0 ? 'amber' : 'default'} />
-        <StatCard title="30 Gün İçinde Vadesi Gelen" value={eur(v?.gun30 ?? 0)} sub="Konsinye · bugün dahil" />
+        <StatCard title={vade.gun7.baslik} value={eur(vade.gun7.tutar)} sub={vade.gun7.alt} tone={vade.gun7.ton} />
+        <StatCard title={vade.gun30.baslik} value={eur(vade.gun30.tutar)} sub={vade.gun30.alt} tone={vade.gun30.ton} />
         <StatCard title="Toplam Tahsilat" value={eur(b?.toplam_odenen ?? 0)} sub="Tahsise giren ödemeler (eşleşen KDV 1/5 dahil)" />
         {staff && (
           <Link href="/inceleme" className="block">
@@ -181,6 +212,6 @@ export default async function DashboardPage() {
           Konsinye ve Peşin tek tabloda: her vade için Borç · Ödeme · Kalan, yaşlandırma ve gecikmiş borcun ay ay, kalem kalem dökümü
         </p>
       </Link>
-    </div>
+    </BorcAyrintisiSaglayici>
   )
 }

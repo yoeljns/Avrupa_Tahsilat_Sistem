@@ -1,4 +1,5 @@
 import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces'
+import { kirilimSatirlari, tarafKirilimi, tarafKirilimiMetni } from '@/lib/borclar/gecikmeDokumu'
 import { eur, trDate, trMonth } from '@/lib/format'
 import { formatCents } from '@/lib/engine/money'
 import { metinGenisligi, sigdir } from '@/lib/pdf/olcu'
@@ -48,6 +49,35 @@ function firmaHucresi(f: { kod: string; ad: string }, genislik: number, ek = '')
 }
 
 const SORUMLU_GENISLIGI = 56
+
+const kucukBasla = (s: string): string => s.charAt(0).toLocaleLowerCase('tr-TR') + s.slice(1)
+
+/**
+ * İki tarafı birlikte sayan bir kutunun Konsinye / Peşin kırılımı — kutunun alt yazısına eklenecek
+ * satırlar. Kırılımın KURALI ve SÖZÜ ortak yerden gelir (tarafKirilimi + tarafKirilimiMetni;
+ * ekranlardaki satırla aynı): iki tarafta da tutar varsa iki tutar, yalnız birindeyse
+ * "tamamı Konsinye" / "tamamı Peşin", tutar yoksa kırılım yazılmaz (boş dizi).
+ * BİÇİM komşu "Açık borç" kutusununkidir: her taraf kendi satırında, satır başı küçük harfle
+ * ("konsinye 1.234,00" / "peşin 56,00"). Ortak yazı tek satır halinde ("Konsinye … · Peşin …")
+ * kutuya (116 pt) yüz bin avroyu geçen tutarlarda sığmaz; pdfmake de satırı taraf adı ile
+ * tutarının arasından bölerdi.
+ */
+export function kutuKirilimSatirlari(vadeli: number, pesin: number): string[] {
+  return kirilimSatirlari(tarafKirilimiMetni(tarafKirilimi(null, { vadeli, pesin }), para)).map(kucukBasla)
+}
+
+/** "7 / 30 gün içinde vadesi gelen" kutusunun alt yazısı: "bugün dahil" + Konsinye / Peşin kırılımı. */
+export function vadeKutusuAltYazisi(vadeli: number, pesin: number): string {
+  return ['bugün dahil', ...kutuKirilimSatirlari(vadeli, pesin)].join('\n')
+}
+
+/**
+ * "Vadesi geçmiş" kutusunun alt yazısı: firma sayısı, açık borca oranı ve Konsinye / Peşin kırılımı
+ * (Pano'daki "Vadesi Geçmiş" kartının altındaki satırla aynı kural ve aynı sözler).
+ */
+export function gecikmisKutusuAltYazisi(o: Pick<TahsilatDurumu['ozet'], 'gecikenFirma' | 'gecikmis' | 'kalan' | 'gecikmisVadeli' | 'gecikmisPesin'>): string {
+  return [`${o.gecikenFirma} firma`, `açık borcun ${yuzde(o.gecikmis, o.kalan)}'i`, ...kutuKirilimSatirlari(o.gecikmisVadeli, o.gecikmisPesin)].join('\n')
+}
 
 function gecikenTablosu(firmalar: RaporFirma[], sorumluSutunu: boolean): Content {
   const sutunlar: Sutun[] = [
@@ -143,10 +173,10 @@ export function tahsilatDurumuBelgesi(d: TahsilatDurumu, tur: RaporTuru, uretimZ
       { baslik: 'Toplam satış', deger: eur(o.borc), alt: `${o.firma} firma` },
       { baslik: 'Toplam tahsilat', deger: eur(o.toplamTahsilat), ton: 'yesil', alt: `borca işlenen ${para(o.odeme)}\nalacak ${para(o.alacak)}` },
       { baslik: 'Açık borç', deger: eur(o.kalan), alt: `konsinye ${para(o.vadeliKalan)}\npeşin ${para(o.pesinKalan)}` },
-      { baslik: 'Vadesi geçmiş', deger: eur(o.gecikmis), ton: o.gecikmis > 0 ? 'kirmizi' : 'normal', alt: `${o.gecikenFirma} firma\naçık borcun ${yuzde(o.gecikmis, o.kalan)}'i` },
+      { baslik: 'Vadesi geçmiş', deger: eur(o.gecikmis), ton: o.gecikmis > 0 ? 'kirmizi' : 'normal', alt: gecikmisKutusuAltYazisi(o) },
       { baslik: 'Tahsilat oranı', deger: yuzde(o.odeme, o.borc), alt: 'borca işlenen ödeme ÷ satış' },
-      { baslik: '7 gün içinde vadesi gelen', deger: eur(o.gun7), ton: o.gun7 > 0 ? 'amber' : 'normal', alt: 'konsinye, bugün dahil' },
-      { baslik: '30 gün içinde vadesi gelen', deger: eur(o.gun30), alt: 'konsinye, bugün dahil' },
+      { baslik: '7 gün içinde vadesi gelen', deger: eur(o.gun7), ton: o.gun7 > 0 ? 'amber' : 'normal', alt: vadeKutusuAltYazisi(o.gun7Vadeli, o.gun7Pesin) },
+      { baslik: '30 gün içinde vadesi gelen', deger: eur(o.gun30), alt: vadeKutusuAltYazisi(o.gun30Vadeli, o.gun30Pesin) },
       { baslik: 'Alacak (fazla ödeme)', deger: eur(o.alacak), alt: `${d.alacaklilar.length} firma` },
     ]),
   )

@@ -43,10 +43,28 @@ export interface PanoOzeti {
     toplam_odenen: number
     borclu_firma: number
   } | null
+  /** Yalnız Konsinye (VADELI) tarafı — önceki sürümlerin okuduğu anahtar; anlamı değişmez */
   vade: { gecikmis: number; gun7: number; gun30: number } | null
   inceleme: { adet: number; tutar: number } | null
   /** 0007: hesaba katılan her kategorinin açık ve (bugüne göre) gecikmiş borcu */
   kategoriler?: PanoKategori[]
+  /** 0012: vade pencereleri Konsinye + Peşin birlikte ve taraf kırılımı (göç uygulanmadıysa yok) */
+  vade_tum?: PanoVadeTum
+}
+
+/** Bir vade penceresi üçlüsü: gecikmiş (vade < bugün ve kalan > 0), bugün dahil 7 gün ve 30 gün içinde vadesi gelen kalan */
+export interface PanoVadePenceresi {
+  gecikmis: number
+  gun7: number
+  gun30: number
+}
+
+/**
+ * 0012: `vade` ile aynı pencereler, iki taraf birlikte. Üstteki üç rakam = VADELI + PESIN;
+ * `taraflar.VADELI` eski `vade` ile aynıdır. İki taraf da her zaman yer alır (taksiti yoksa sıfır).
+ */
+export interface PanoVadeTum extends PanoVadePenceresi {
+  taraflar: Record<BorcTarafi, PanoVadePenceresi>
 }
 
 export interface PanoKategori {
@@ -80,8 +98,16 @@ export interface FirmaListeSatiri {
   pesin: number
   vadeli: number
   alacak: number
+  /** bugüne göre gecikmiş kalan — yalnız Konsinye (VADELI) tarafı */
   gecikmis: number
+  /** kalanı olan ilk vade — yalnız Konsinye (VADELI) tarafı */
   ilk_vade: string | null
+  /** 0012: gecikmiş kalan, Konsinye + Peşin birlikte (vade < bugün ve kalan > 0) */
+  gecikmis_tum?: number
+  /** 0012: gecikmis_tum'un Peşin kısmı (gecikmis_tum − gecikmis_pesin = gecikmis) */
+  gecikmis_pesin?: number
+  /** 0012: kalanı olan ilk vade, taraf ayırmadan; açık taksit yoksa null */
+  ilk_vade_tum?: string | null
 }
 
 export function firmaListesi(supabase: SupabaseClient, bugun = todayISO()): Promise<FirmaListeSatiri[]> {
@@ -211,6 +237,14 @@ export interface TakvimTarafOzeti {
   firma: number
 }
 
+/** 0012: seçili ayın bir tarafı — alanlar `ay_ozet` ile aynıdır */
+export interface TakvimAyTarafOzeti {
+  borc: number
+  odeme: number
+  kalan: number
+  gecikmis: number
+}
+
 export interface TakvimVerisi {
   run_id: string | null
   /** Tüm aylar (taraf ve kategori süzgeci uygulanmış) */
@@ -237,6 +271,11 @@ export interface TakvimVerisi {
   } | null
   /** Yalnız seçili ay */
   ay_ozet: { borc: number; odeme: number; kalan: number; gecikmis: number } | null
+  /**
+   * 0012: seçili ayın taraf kırılımı (ay_ozet ile aynı ay ve aynı süzgeçler). O ayda satırı olmayan
+   * taraf yer almaz (eksik taraf = 0); taraf verilmeyen çağrıda iki tarafın toplamı ay_ozet'tir.
+   */
+  ay_taraflar?: Partial<Record<BorcTarafi, TakvimAyTarafOzeti>>
   /** Verisi olan aylar — ay seçici için */
   aylar: Array<{ ay: string; borc: number; kalan: number }>
   /** Seçili taraftaki tipler (kategori süzgecinden bağımsız) */

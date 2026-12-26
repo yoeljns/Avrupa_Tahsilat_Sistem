@@ -1,7 +1,6 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { Search, UserCheck, UserX, X } from 'lucide-react'
 import Badge from '@/components/ui/Badge'
@@ -10,6 +9,7 @@ import Card, { CardTitle } from '@/components/ui/Card'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { Input, Select } from '@/components/ui/Field'
 import { useToast } from '@/components/ui/Toast'
+import { useYenile } from '@/lib/gezinme/yenile'
 import { postJson } from '@/lib/istek'
 import { sade } from '@/lib/takvim'
 
@@ -44,7 +44,7 @@ function sorumluAdi(email: string): string {
 }
 
 export default function SorumluAtama({ firmalar, secenekler }: { firmalar: SorumluFirma[]; secenekler: SorumluSecenek[] }) {
-  const router = useRouter()
+  const yenile = useYenile()
   const toast = useToast()
   const [ara, setAra] = useState('')
   const [suzgec, setSuzgec] = useState('hepsi') // 'hepsi' | 'bos' | e-posta
@@ -109,7 +109,7 @@ export default function SorumluAtama({ firmalar, secenekler }: { firmalar: Sorum
     setSecili(new Set())
     setHedef('')
     setYeniEmail('')
-    router.refresh()
+    yenile()
   }
 
   return (

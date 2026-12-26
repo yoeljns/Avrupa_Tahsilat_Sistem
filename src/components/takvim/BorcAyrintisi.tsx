@@ -11,8 +11,12 @@ import {
   ayinVadeAraligi,
   gecikmeDokumuKur,
   gecikmeGunu,
+  gecikmeMetni,
+  istekHatasiIletisi,
   kalemDurumu,
   kapsamSorgusu,
+  tarafKirilimi,
+  yanitOku,
   type DokumAyi,
   type DokumKapsami,
   type GecikmeVerisi,
@@ -116,16 +120,14 @@ function useVeri<T>(yol: string): [Durum<T>, () => void] {
   useEffect(() => {
     const iptal = new AbortController()
     setDurum({ asama: 'yukleniyor' })
+    // Sunucunun hata iletisi aynen gösterilir; sunucuya ulaşılamadıysa uygulamanın ortak
+    // iletisi (tarayıcının kendi İngilizce hata metni değil) — ayrım gecikmeDokumu.ts içinde.
     fetch(tamYol(yol), { signal: iptal.signal, headers: { Accept: 'application/json' } })
-      .then(async (r) => {
-        if (r.ok) return (await r.json()) as T
-        const govde = (await r.json().catch(() => null)) as { error?: unknown } | null
-        throw new Error(typeof govde?.error === 'string' ? govde.error : 'Veri alınamadı. Lütfen tekrar deneyin.')
-      })
+      .then((r) => yanitOku<T>(r))
       .then((veri) => setDurum({ asama: 'tamam', veri }))
       .catch((e: unknown) => {
         if (iptal.signal.aborted) return
-        setDurum({ asama: 'hata', ileti: e instanceof Error && e.message ? e.message : 'Veri alınamadı. Lütfen tekrar deneyin.' })
+        setDurum({ asama: 'hata', ileti: istekHatasiIletisi(e) })
       })
     return () => iptal.abort()
   }, [yol, deneme])
@@ -153,12 +155,16 @@ function Hata({ ileti, onYenile }: { ileti: string; onYenile: () => void }) {
   )
 }
 
-/** Tablodaki rakam ile açılan dökümün toplamı tutmuyorsa (veri arada güncellenmiş) uyarı */
+/**
+ * Tıklanan rakam ile açılan dökümün toplamı tutmuyorsa (veri arada güncellenmiş) uyarı.
+ * Rakam bir tablo hücresi, bir özet kutusu ya da Pano'daki "Vadesi Geçmiş" kartı olabilir:
+ * ileti hepsi için doğru olsun diye "tabloda" demez.
+ */
 function Uyusmazlik({ beklenen, gelen }: { beklenen: number; gelen: number }) {
   if (beklenen === gelen) return null
   return (
     <p role="status" className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-      Tabloda tıklanan rakam <strong className="tabular-nums">{eur(beklenen)}</strong>, güncel döküm{' '}
+      Tıklanan rakam <strong className="tabular-nums">{eur(beklenen)}</strong>, güncel döküm{' '}
       <strong className="tabular-nums">{eur(gelen)}</strong>. Veriler sayfa açıldıktan sonra güncellenmiş; sayfayı yenileyin.
     </p>
   )
@@ -216,7 +222,7 @@ function KalemListesi({ veri, bugun, meta }: { veri: KalemVerisi; bugun: string;
                   <td className={TD + ' text-right font-semibold ' + (durum === 'gecikti' ? 'text-red-700' : durum === 'odendi' ? 'text-emerald-700' : 'text-slate-900')}>
                     {durum === 'odendi' ? '✓ ödendi' : eur(k.kalan)}
                   </td>
-                  <td className={TD + ' text-right ' + (gun > 0 ? 'font-medium text-red-600' : 'text-slate-300')}>{gun > 0 ? `${gun} gün` : '–'}</td>
+                  <td className={TD + ' text-right ' + (gun > 0 ? 'font-medium text-red-600' : 'text-slate-300')}>{gecikmeMetni(gun) || '–'}</td>
                 </tr>
               )
             })}
@@ -253,7 +259,7 @@ function KalemListesi({ veri, bugun, meta }: { veri: KalemVerisi; bugun: string;
                   Vade {trDate(k.vade)}
                   {k.tarihsiz && <span className="text-amber-500"> †</span>}
                 </span>
-                {gun > 0 && <span className="font-medium text-red-600">{gun} gün gecikmiş</span>}
+                {gun > 0 && <span className="font-medium text-red-600">{gecikmeMetni(gun, 'uzun')}</span>}
                 <KategoriRozeti kod={k.kategori} meta={meta} kisa />
               </div>
               <div className="mt-0.5 text-xs tabular-nums text-slate-500">
@@ -342,18 +348,30 @@ function HucreGovdesi({ istek, bugun, meta }: { istek: Extract<AyrintiIstegi, { 
 // ---------------------------------------------------------------------------
 // Gecikme dökümü: ay → (firma →) kalem
 // ---------------------------------------------------------------------------
-function TarafKirilimi({ vadeli, pesin }: { vadeli: number; pesin: number }) {
-  // Tek taraf varsa kırılım yazılmaz (bilgi taşımaz)
-  if (vadeli <= 0 || pesin <= 0) return null
+/**
+ * Ay ve toplam satırındaki Konsinye / Peşin yazısı. Döküm iki tarafa birlikte bakıyorsa her
+ * satırda yazar: iki tutar ya da "tamamı Peşin" gibi tek tarafın adı. Döküm zaten tek tarafa
+ * bakıyorsa (`taraf` dolu) yazılmaz: taraf pencerenin başlığındadır. Kural: tarafKirilimi().
+ */
+function TarafKirilimi({ taraf, vadeli, pesin }: { taraf: BorcTarafi | null; vadeli: number; pesin: number }) {
+  const kirilim = tarafKirilimi(taraf, { vadeli, pesin })
+  if (!kirilim) return null
   return (
     <span className="text-[11px] font-normal text-slate-500">
-      {TARAF_ADI.VADELI} <span className="tabular-nums">{eur(vadeli)}</span> · {TARAF_ADI.PESIN} <span className="tabular-nums">{eur(pesin)}</span>
+      {kirilim.tur === 'tek' ? (
+        kirilim.metin
+      ) : (
+        <>
+          {TARAF_ADI.VADELI} <span className="tabular-nums">{eur(kirilim.vadeli)}</span> · {TARAF_ADI.PESIN} <span className="tabular-nums">{eur(kirilim.pesin)}</span>
+        </>
+      )}
     </span>
   )
 }
 
 function enEskiMetni(enEski: string, bugun: string): string {
-  return `en eski vade ${trDate(enEski)} · ${gunFarki(enEski, bugun)} gün`
+  const gecikme = gecikmeMetni(gunFarki(enEski, bugun))
+  return `en eski vade ${trDate(enEski)}` + (gecikme ? ` · ${gecikme}` : '')
 }
 
 function AySatiri({
@@ -361,6 +379,7 @@ function AySatiri({
   acik,
   onDegistir,
   bugun,
+  taraf,
   tekFirma,
   children,
 }: {
@@ -368,6 +387,8 @@ function AySatiri({
   acik: boolean
   onDegistir: () => void
   bugun: string
+  /** dökümün tarafı; null = iki taraf birlikte */
+  taraf: BorcTarafi | null
   tekFirma: boolean
   children: ReactNode
 }) {
@@ -388,7 +409,7 @@ function AySatiri({
           {ay.adet} taksit · {enEskiMetni(ay.enEski, bugun)}
         </span>
         <span className="sm:ml-auto">
-          <TarafKirilimi vadeli={ay.vadeli} pesin={ay.pesin} />
+          <TarafKirilimi taraf={taraf} vadeli={ay.vadeli} pesin={ay.pesin} />
         </span>
       </button>
       {children}
@@ -455,7 +476,7 @@ function GecikmeGovdesi({ istek, bugun, meta }: { istek: Extract<AyrintiIstegi, 
           const ayAcik = acik.has(ay.ay)
           const aralik = ayinVadeAraligi(ay.ay, kapsam)
           return (
-            <AySatiri key={ay.ay} ay={ay} acik={ayAcik} onDegistir={() => degistir(ay.ay)} bugun={bugun} tekFirma={tekFirma}>
+            <AySatiri key={ay.ay} ay={ay} acik={ayAcik} onDegistir={() => degistir(ay.ay)} bugun={bugun} taraf={istek.taraf} tekFirma={tekFirma}>
               {acilmis.has(ay.ay) && (
                 <div hidden={!ayAcik} className="border-t border-slate-200 px-3 py-2">
                   {tekFirma ? (
@@ -525,8 +546,8 @@ function GecikmeGovdesi({ istek, bugun, meta }: { istek: Extract<AyrintiIstegi, 
             {dokum.enEski && <> · {enEskiMetni(dokum.enEski, bugun)}</>}
           </span>
         </span>
-        <span className="flex flex-wrap items-baseline gap-x-3">
-          <TarafKirilimi vadeli={dokum.vadeli} pesin={dokum.pesin} />
+        <span className="flex flex-wrap items-baseline gap-x-3 sm:ml-auto">
+          <TarafKirilimi taraf={istek.taraf} vadeli={dokum.vadeli} pesin={dokum.pesin} />
           <strong className="text-base font-bold tabular-nums text-red-700">{eur(dokum.tutar)}</strong>
         </span>
       </div>
@@ -538,6 +559,9 @@ function GecikmeGovdesi({ istek, bugun, meta }: { istek: Extract<AyrintiIstegi, 
 // Pencere
 // ---------------------------------------------------------------------------
 function BorcAyrintisi({ istek, bugun, meta, onKapat }: { istek: AyrintiIstegi; bugun: string; meta?: readonly KategoriMeta[]; onKapat: () => void }) {
+  // Her istek temiz bir gövdeyle başlar: pencere açıkken başka bir rakamın dökümü istenirse
+  // gövde yeniden kurulur (açık bölümler, yüklenmiş listeler ve hata iletisi öncekinden kalmaz).
+  const anahtar = useMemo(() => JSON.stringify(istek), [istek])
   return (
     <Modal
       acik
@@ -572,7 +596,11 @@ function BorcAyrintisi({ istek, bugun, meta, onKapat }: { istek: AyrintiIstegi; 
         </>
       }
     >
-      {istek.tur === 'hucre' ? <HucreGovdesi istek={istek} bugun={bugun} meta={meta} /> : <GecikmeGovdesi istek={istek} bugun={bugun} meta={meta} />}
+      {istek.tur === 'hucre' ? (
+        <HucreGovdesi key={anahtar} istek={istek} bugun={bugun} meta={meta} />
+      ) : (
+        <GecikmeGovdesi key={anahtar} istek={istek} bugun={bugun} meta={meta} />
+      )}
     </Modal>
   )
 }

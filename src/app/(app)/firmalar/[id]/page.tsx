@@ -3,15 +3,37 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import InvoiceActions from '@/components/InvoiceActions'
 import KategoriRozeti from '@/components/KategoriRozeti'
-import MigrationNeeded, { isMissingRelationError } from '@/components/MigrationNeeded'
+import MigrationNeeded, { gocEksikMi } from '@/components/MigrationNeeded'
+import BolumeKaydir from '@/components/firmalar/BolumeKaydir'
+import ParcaliSatir from '@/components/pano/ParcaliSatir'
 import { isStaffRole, requireUser } from '@/lib/auth'
+import { firmaGecikmeKirilimi, firmaVadeOzeti, taksitDurumu, type TaksitDurumTuru, type TarafVadeOzeti } from '@/lib/firma/vadeOzeti'
 import { eur, todayISO, trDate, trMonth } from '@/lib/format'
 import { SINIFSIZ_KOD, kategoriBul, kategoriEtiketi, tarafAdlari } from '@/lib/kategoriMeta'
 import { firmaDetay, type FirmaDetay, type FirmaDetayTahsis, type FirmaDetayTaksit } from '@/lib/queries'
 import { createServerSupabase } from '@/lib/supabase/server'
-import { gunAdi, gunFarki } from '@/lib/takvim'
+import { gunAdi } from '@/lib/takvim'
 
 export const dynamic = 'force-dynamic'
+
+/** Vade takvimindeki "Durum" rozetinin rengi (yazısı ve sınırları: lib/firma/vadeOzeti.ts → taksitDurumu) */
+const DURUM_SINIFI: Record<TaksitDurumTuru, string> = {
+  odendi: 'bg-emerald-50 text-emerald-700',
+  gecikti: 'bg-red-50 text-red-700 font-semibold',
+  bugun: 'bg-amber-50 text-amber-800 font-semibold',
+  yakin: 'bg-amber-50 text-amber-800',
+  ileri: 'bg-slate-100 text-slate-600',
+}
+
+/** Bakiye kartının alt satırı: o tarafın vadesi geçmiş kalanı ve kalanı olan ilk vadesi (bugüne göre) */
+function TarafVadeSatiri({ ozet }: { ozet: TarafVadeOzeti }) {
+  return (
+    <p className="mt-1 text-xs text-slate-500">
+      Vadesi geçmiş: <span className="tabular-nums text-red-600">{eur(ozet.gecikmis)}</span>
+      {ozet.ilkVade && <> · İlk vade: {trDate(ozet.ilkVade)}</>}
+    </p>
+  )
+}
 
 /** Vade listesini kısa yazar: aynı yıldaki tarihler '05.03 · 05.04 · 05.05.2026' */
 function vadeListesi(taksitler: FirmaDetayTaksit[]): string {
@@ -44,7 +66,7 @@ export default async function FirmaDetayPage({
   try {
     veri = await firmaDetay(supabase, id)
   } catch (e) {
-    if (isMissingRelationError(e)) return <MigrationNeeded />
+    if (gocEksikMi('Firma kartı', e)) return <MigrationNeeded />
     throw e
   }
   if (!veri) notFound()
@@ -69,11 +91,13 @@ export default async function FirmaDetayPage({
     else allocByPayment.set(a.payment_id, [a])
   }
 
-  // Vadesi geçmiş ve ilk vade BUGÜNE göre canlı hesaplanır (son hesap anına göre değil)
+  // Vadesi geçmiş ve ilk vade BUGÜNE göre canlı hesaplanır (son hesap anına göre değil; kayıtlı
+  // bakiye alanları kullanılmaz). Taraf taraf ve iki taraf birlikte: Konsinye ve Peşin kartları
+  // kendi tarafını, kartların altındaki şerit toplamı ve kırılımını gösterir (Firmalar listesi
+  // ve Pano ile aynı kural: kalan > 0 ve vade < bugün).
   const today = todayISO()
-  const acikVadeli = installments.filter((t) => t.side === 'VADELI' && (t.remaining_eur_cents ?? 0) > 0)
-  const gecikmis = acikVadeli.filter((t) => t.due_date < today).reduce((s, t) => s + (t.remaining_eur_cents ?? 0), 0)
-  const ilkVade = acikVadeli.map((t) => t.due_date).sort()[0] ?? null
+  const vade = firmaVadeOzeti(installments, today)
+  const gecikmeKirilimi = firmaGecikmeKirilimi(vade, eur)
 
   // Vade takvimi: tahsise giren (kalanı hesaplanmış) taksitler, aya göre gruplu
   const vadeGruplari: Array<{ ay: string; kalan: number; taksitler: FirmaDetayTaksit[] }> = []
@@ -127,16 +151,15 @@ export default async function FirmaDetayPage({
             Konsinye Açık Borç
           </p>
           <p className="mt-2 text-2xl font-bold tabular-nums">{eur(bal?.vadeli_open_eur_cents ?? 0)}</p>
-          <p className="mt-1 text-xs text-slate-500">
-            Vadesi geçmiş: <span className="tabular-nums text-red-600">{eur(gecikmis)}</span>
-            {ilkVade && <> · İlk vade: {trDate(ilkVade)}</>}
-          </p>
+          <TarafVadeSatiri ozet={vade.VADELI} />
         </div>
         <div className="rounded-2xl bg-white p-5 shadow-sm">
           <p className="text-xs font-medium uppercase tracking-wide text-slate-500" title={tarafAdlari(kategoriler, 'PESIN')}>
             Peşin Açık Borç
           </p>
           <p className="mt-2 text-2xl font-bold tabular-nums">{eur(bal?.pesin_open_eur_cents ?? 0)}</p>
+          {/* Peşin tarafının satırı yalnız o tarafta kalanı olan taksit varken */}
+          {vade.PESIN.acikTaksit > 0 && <TarafVadeSatiri ozet={vade.PESIN} />}
         </div>
         <div className="rounded-2xl bg-white p-5 shadow-sm">
           <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Toplam Ödeme</p>
@@ -149,6 +172,26 @@ export default async function FirmaDetayPage({
           <p className="mt-1 text-xs text-slate-500">Fazla ödeme — bir sonraki borçtan düşülür</p>
         </div>
       </div>
+
+      {/* İki taraf birlikte: vadesi geçmiş toplamı, Konsinye / Peşin kırılımı ve ilk vade.
+          Firmalar listesindeki "Vadesi geçmiş" ve "İlk vade" sütunlarıyla aynı rakamlardır. */}
+      {vade.tum.acikTaksit > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-2xl bg-white px-5 py-3 text-sm shadow-sm">
+          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-xs font-medium tracking-wide text-slate-500 uppercase">Vadesi geçmiş</span>
+            <span className={'tabular-nums font-semibold ' + (vade.tum.gecikmis > 0 ? 'text-red-600' : 'text-slate-800')}>{eur(vade.tum.gecikmis)}</span>
+            {gecikmeKirilimi && (
+              <span className="text-xs tabular-nums text-slate-500">
+                <ParcaliSatir metin={gecikmeKirilimi} />
+              </span>
+            )}
+          </span>
+          <span className="inline-flex items-center gap-x-2">
+            <span className="text-xs font-medium tracking-wide text-slate-500 uppercase">İlk vade</span>
+            <span className="tabular-nums font-semibold text-slate-800">{trDate(vade.tum.ilkVade)}</span>
+          </span>
+        </div>
+      )}
 
       {kirilim.length >= 2 && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm shadow-sm">
@@ -288,8 +331,11 @@ export default async function FirmaDetayPage({
         </div>
       </section>
 
-      {/* Vade takvimi: tahsise giren tüm taksitler aya göre; durum bugüne göre */}
-      <section className="mt-8" id="taksitler">
+      {/* Vade takvimi: tahsise giren tüm taksitler aya göre; durum bugüne göre.
+          scroll-mt-20: #taksitler bağlantısı bölümü üstteki sabit çubuğun (3,5rem) altında bırakmaz
+          (BolumeKaydir ve Yardım bölümleriyle aynı pay). */}
+      <section className="mt-8 scroll-mt-20" id="taksitler">
+        <BolumeKaydir id="taksitler" />
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-semibold text-slate-900">Vade Takvimi</h2>
           <p className="text-xs text-slate-500">
@@ -344,20 +390,10 @@ export default async function FirmaDetayPage({
                       const inv = invoiceById.get(t.invoice_id)
                       const kalan = t.remaining_eur_cents ?? 0
                       const odenen = t.amount_eur_cents - kalan
-                      const fark = gunFarki(today, t.due_date)
-                      const durum =
-                        kalan <= 0
-                          ? { metin: 'Ödendi', sinif: 'bg-emerald-50 text-emerald-700' }
-                          : fark < 0
-                            ? { metin: `${-fark} gün gecikti`, sinif: 'bg-red-50 text-red-700 font-semibold' }
-                            : fark === 0
-                              ? { metin: 'Bugün', sinif: 'bg-amber-50 text-amber-800 font-semibold' }
-                              : fark <= 6
-                                ? { metin: `${fark} gün kaldı`, sinif: 'bg-amber-50 text-amber-800' }
-                                : { metin: `${fark} gün sonra`, sinif: 'bg-slate-100 text-slate-600' }
+                      const durum = taksitDurumu(t, today)
                       return (
                         <tr key={t.id} className={'border-b border-slate-100 ' + (kalan <= 0 ? 'text-slate-400' : '')}>
-                          <td className={'px-3 py-2 whitespace-nowrap ' + (kalan > 0 && fark < 0 ? 'font-semibold text-red-600' : '')}>
+                          <td className={'px-3 py-2 whitespace-nowrap ' + (durum.tur === 'gecikti' ? 'font-semibold text-red-600' : '')}>
                             <span className="text-xs text-slate-400">{gunAdi(t.due_date)}</span> {trDate(t.due_date)}
                             {t.no_date_flag && (
                               <span className="ml-1 text-amber-500" title="Vade tarihi girilmedi — irsaliye tarihi kullanıldı">
@@ -378,7 +414,7 @@ export default async function FirmaDetayPage({
                           <td className="px-3 py-2 text-right tabular-nums">{odenen > 0 ? eur(odenen) : '–'}</td>
                           <td className="px-3 py-2 text-right tabular-nums font-medium">{kalan > 0 ? eur(kalan) : '–'}</td>
                           <td className="px-3 py-2">
-                            <span className={'rounded-md px-1.5 py-0.5 text-xs whitespace-nowrap ' + durum.sinif}>{durum.metin}</span>
+                            <span className={'rounded-md px-1.5 py-0.5 text-xs whitespace-nowrap ' + DURUM_SINIFI[durum.tur]}>{durum.metin}</span>
                           </td>
                         </tr>
                       )

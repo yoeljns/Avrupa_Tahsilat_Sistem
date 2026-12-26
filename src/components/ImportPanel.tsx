@@ -1,9 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useRef, useState } from 'react'
 import { tamYol } from '@/lib/adres'
+import { useYenile } from '@/lib/gezinme/yenile'
 import { aktarimOzeti } from '@/lib/import/etiketler'
 
 // İki aşamalı içe aktarma paneli: dosya seç → önizleme → onayla.
@@ -39,7 +39,7 @@ const COUNT_LABELS: Record<string, { label: string; tone: string }> = {
 }
 
 export default function ImportPanel({ kind, title, description, accept }: ImportPanelProps) {
-  const router = useRouter()
+  const yenile = useYenile()
   const fileRef = useRef<HTMLInputElement>(null)
   const [fileName, setFileName] = useState<string | null>(null)
   const [preview, setPreview] = useState<PreviewResult | null>(null)
@@ -100,7 +100,7 @@ export default function ImportPanel({ kind, title, description, accept }: Import
       setPreview(null)
       setFileName(null)
       if (fileRef.current) fileRef.current.value = ''
-      router.refresh()
+      yenile()
     } catch {
       setError('Sunucuya ulaşılamadı.')
     } finally {

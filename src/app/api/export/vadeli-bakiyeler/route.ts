@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server'
-import { isMissingRelationError } from '@/components/MigrationNeeded'
 import { apiSession } from '@/lib/auth'
 import { suzgecOku, vadeliBakiyelerDosyaAdi } from '@/lib/bakiye/suzgecParam'
 import { kitapYaz, xlsxYaniti } from '@/lib/export/exceljsYaz'
 import { vadeliBakiyelerPlanlari } from '@/lib/export/vadeliBakiyeler'
 import { todayISO } from '@/lib/format'
+import { gocEksikMi } from '@/lib/gocEksik'
 import { bakiyeVerisi } from '@/lib/queries'
 import { createServerSupabase } from '@/lib/supabase/server'
 
@@ -30,7 +30,7 @@ export async function GET(req: Request) {
   try {
     veri = await bakiyeVerisi(supabase, 'VADELI', true)
   } catch (e) {
-    if (isMissingRelationError(e)) {
+    if (gocEksikMi('vadeli-bakiyeler', e)) {
       return NextResponse.json({ error: 'Veritabanı güncellemesi (0009) uygulanmamış; bu rapor henüz üretilemiyor.' }, { status: 503 })
     }
     console.error('vadeli-bakiyeler:', e)

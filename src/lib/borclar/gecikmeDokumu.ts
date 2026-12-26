@@ -1,9 +1,10 @@
 import { ayAraligi, gunEkle, gunFarki, type HucreDurumu } from '@/lib/takvim'
-import type { BorcTarafi } from './adres'
+import { TARAF_ADI, type BorcTarafi } from './adres'
 
 // Borç ayrıntısı — SAF model (sunucu + tarayıcı + test).
 //   * Gecikme dökümü: rpc_gecikme_dokumu satırlarını ay → firma ağacına katlar.
 //   * Kalem listesi: rpc_taksit_kalemleri satırlarının gecikme günü ve durumu.
+//   * İstek hatası: pencerenin veri isteği başarısız olunca gösterilecek ileti.
 // Gecikmiş tanımı her yerde tektir: vade < bugün VE kalan > 0 (bugün = Türkiye günü).
 // Tutarlar tam kuruştur; burada yalnız toplama yapılır.
 
@@ -171,6 +172,60 @@ export function gecikmeDokumuKur(veri: GecikmeVerisi, gorunen?: ReadonlySet<stri
   }
 }
 
+/** Bir döküm satırının (ay ya da toplam) Konsinye / Peşin yazısı */
+export type TarafYazisi =
+  | { tur: 'iki'; vadeli: number; pesin: number }
+  | {
+      /** gecikmiş tutarın tamamı tek taraftadır */
+      tur: 'tek'
+      taraf: BorcTarafi
+      /** ekrana yazılan söz: "tamamı Konsinye" / "tamamı Peşin" */
+      metin: string
+    }
+
+/**
+ * Döküm satırında (ay, toplam) tarafın nasıl yazılacağı.
+ *   * Döküm tek tarafa bakıyorsa (`istekTarafi` dolu) yazılmaz: taraf pencerenin başlığındadır.
+ *   * İki taraf birlikte açıldıysa HER satırda yazar: iki tarafta da gecikmiş varsa iki tutar
+ *     ("Konsinye … · Peşin …"), yalnız birinde varsa o tarafın adı ("tamamı Peşin").
+ */
+export function tarafKirilimi(istekTarafi: BorcTarafi | null, satir: { vadeli: number; pesin: number }): TarafYazisi | null {
+  if (istekTarafi !== null) return null
+  if (satir.vadeli > 0 && satir.pesin > 0) return { tur: 'iki', vadeli: satir.vadeli, pesin: satir.pesin }
+  const taraf: BorcTarafi | null = satir.vadeli > 0 ? 'VADELI' : satir.pesin > 0 ? 'PESIN' : null
+  return taraf ? { tur: 'tek', taraf, metin: `tamamı ${TARAF_ADI[taraf]}` } : null
+}
+
+/** `tarafKirilimiMetni` yazısında iki tarafın arasındaki ayraç (yazıyı parçalayan da bunu kullanır) */
+export const KIRILIM_AYRACI = ' · '
+
+/**
+ * `tarafKirilimi` sonucunun düz yazısı: "Konsinye 1.234,00 € · Peşin 56,00 €" ya da
+ * "tamamı Peşin"; kırılım yoksa boş metin. İki tarafı birlikte sayan rakamların altındaki satır
+ * bununla yazılır (Pano kartları, Firmalar listesi, firma kartı, PDF kutuları) ki kural ve söz
+ * her yerde aynı olsun. Tutar biçimi çağırandan gelir (ekranda `eur`, PDF'te `para`).
+ *
+ * Borçlar sayfasının kutuları bunu KULLANMAZ: oradaki alt satırda her taraf ayrı bir öğedir
+ * (gecikmiş kutularında o tarafın dökümünü açan düğme) ve satır, görünümde iki tarafın da
+ * satırı varken iki tarafı da yazar ("Konsinye … Peşin 0,00 €"). Kuralı: lib/borclar/ekran.ts
+ * → kutuKirilimi.
+ */
+export function tarafKirilimiMetni(kirilim: TarafYazisi | null, para: (kurus: number) => string): string {
+  if (!kirilim) return ''
+  if (kirilim.tur === 'tek') return kirilim.metin
+  return `${TARAF_ADI.VADELI} ${para(kirilim.vadeli)}${KIRILIM_AYRACI}${TARAF_ADI.PESIN} ${para(kirilim.pesin)}`
+}
+
+/**
+ * `tarafKirilimiMetni` yazısının ALT ALTA yazılacak satırları — tek satırın sığmadığı dar yerler
+ * için (Firmalar tablosunun hücresi, PDF kutuları): iki taraflı yazı taraf başına bir satıra
+ * bölünür ("Konsinye 1.234,00 €", "Peşin 56,00 €"; aradaki ayraç düşer), tek taraflı yazı
+ * ("tamamı Peşin") tek satırdır, boş yazı satır vermez. Söz değişmez; yalnız yerleşim.
+ */
+export function kirilimSatirlari(metin: string): string[] {
+  return metin ? metin.split(KIRILIM_AYRACI) : []
+}
+
 /** Bir ay satırının kalem isteğindeki vade aralığı: ayın kendisi ∩ dökümün aralığı. */
 export function ayinVadeAraligi(ay: string, kapsam: Pick<DokumKapsami, 'vadeBas' | 'vadeSon'>): { bas: string; son: string } {
   const a = ayAraligi(ay)
@@ -241,7 +296,42 @@ export function kalemToplami(kalemler: readonly TaksitKalemi[], bugun: string): 
   return t
 }
 
-/** "12 gün" / "1 yıl 3 ay" yerine sade: gün sayısı; 0 ise boş. */
-export function gecikmeMetni(gun: number): string {
-  return gun > 0 ? `${gun} gün` : ''
+/**
+ * Gecikme gününün ekrandaki yazısı — TEK kaynak (kalem tablosu, dar ekran kartları, "en eski
+ * vade" satırları). "1 yıl 3 ay" yerine sade gün sayısı; gecikme yoksa (0 ya da eksi) boş.
+ *   * 'kisa': "12 gün"             — "Gecikme" sütununda ve "en eski vade"nin yanında
+ *   * 'uzun': "12 gündür gecikmiş" — yanında başlık olmayan yerde (dar ekran kartı)
+ */
+export function gecikmeMetni(gun: number, bicim: 'kisa' | 'uzun' = 'kisa'): string {
+  if (!(gun > 0)) return ''
+  return bicim === 'uzun' ? `${gun} gündür gecikmiş` : `${gun} gün`
+}
+
+// ---------------------------------------------------------------------------
+// İstek hatası: pencerede hangi ileti gösterilir
+// ---------------------------------------------------------------------------
+/** Sunucuya ulaşılamadığında uygulamanın her yerde gösterdiği cümle (lib/istek.ts, lib/indir.ts ile aynı). */
+export const SUNUCUYA_ULASILAMADI = 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.'
+
+/**
+ * Sunucu YANIT VERDİ ama hata döndü. İletisi kullanıcıya aynen gösterilir: sunucunun kendi
+ * (Türkçe) iletisi; yanıtta ileti yoksa genel "veri alınamadı".
+ */
+export class SunucuHatasi extends Error {}
+
+/** Ucun yanıtını okur: başarılıysa veri, değilse SunucuHatasi. */
+export async function yanitOku<T>(yanit: Pick<Response, 'ok' | 'json'>): Promise<T> {
+  if (yanit.ok) return (await yanit.json()) as T
+  const govde = (await yanit.json().catch(() => null)) as { error?: unknown } | null
+  throw new SunucuHatasi(typeof govde?.error === 'string' && govde.error ? govde.error : 'Veri alınamadı. Lütfen tekrar deneyin.')
+}
+
+/**
+ * Başarısız isteğin ekrandaki iletisi. Yalnız SunucuHatasi'nın iletisi gösterilir. Başka her
+ * hata sunucuya ulaşılamadığı anlamına gelir (bağlantı yok, yanıt yarıda kesildi, araya giren
+ * bir ağ sayfası JSON yerine başka bir şey döndürdü): tarayıcının kendi İngilizce hata metni
+ * ("Failed to fetch", "Load failed" …) ekrana yazılmaz.
+ */
+export function istekHatasiIletisi(hata: unknown): string {
+  return hata instanceof SunucuHatasi ? hata.message : SUNUCUYA_ULASILAMADI
 }

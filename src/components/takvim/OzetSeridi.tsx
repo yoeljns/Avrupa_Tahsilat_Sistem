@@ -6,7 +6,10 @@ export interface OzetOgesi {
   /** rakam — düz yazı ya da tıklanabilir bir düğme (gecikme dökümü) */
   deger: ReactNode
   alt?: ReactNode
-  /** ikinci alt satır: Konsinye / Peşin kırılımı */
+  /**
+   * ikinci alt satır: Konsinye / Peşin kırılımı — taraf başına bir öğe (düz yazı ya da, dökümü
+   * açıyorsa, adı ve tutarı birlikte saran düğme). Öğeler sarılabilir bir satıra dizilir.
+   */
   kirilim?: ReactNode
   ton?: 'normal' | 'kirmizi' | 'amber' | 'yesil'
 }
@@ -34,7 +37,8 @@ export default function OzetSeridi({ ogeler, sik = false, etiket }: { ogeler: Oz
               {o.deger}
             </p>
             {o.alt && <p className="text-xs text-slate-500">{o.alt}</p>}
-            {o.kirilim && <p className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] leading-snug text-slate-500">{o.kirilim}</p>}
+            {/* items-baseline: aynı satıra düşen düğme (dokunmatikte 24 px) ile düz yazının yazı tabanı hizalı kalır */}
+            {o.kirilim && <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-[11px] leading-snug text-slate-500">{o.kirilim}</p>}
           </div>
         ))}
       </div>

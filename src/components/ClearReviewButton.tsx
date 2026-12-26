@@ -1,13 +1,13 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { useToast } from '@/components/ui/Toast'
 import { tamYol } from '@/lib/adres'
+import { useYenile } from '@/lib/gezinme/yenile'
 
 /** Çakışma/inceleme bayrağını kapatır (kontrol edildi işareti). */
 export default function ClearReviewButton({ invoiceId }: { invoiceId: string }) {
-  const router = useRouter()
+  const yenile = useYenile()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
 
@@ -25,7 +25,7 @@ export default function ClearReviewButton({ invoiceId }: { invoiceId: string }) 
         return
       }
       toast('Kontrol edildi olarak işaretlendi.')
-      router.refresh()
+      yenile()
     } catch {
       toast('Sunucuya ulaşılamadı; işaret kaldırılmadı.', 'hata')
     } finally {

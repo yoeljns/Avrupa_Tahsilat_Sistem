@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import { isMissingRelationError } from '@/components/MigrationNeeded'
 import { apiSession, isStaffRole } from '@/lib/auth'
 import { sorumluDosyaEki } from '@/lib/bakiye/suzgecParam'
 import { todayISO, trDateTime } from '@/lib/format'
+import { gocEksikMi } from '@/lib/gocEksik'
 import { pdfUret, pdfYaniti } from '@/lib/pdf/pdf'
 import { raporVerisi, type RaporVerisi } from '@/lib/queries'
 import { raporSecenegiOku, tahsilatDurumuKur } from '@/lib/rapor/tahsilatDurumu'
@@ -31,7 +31,7 @@ export async function GET(req: Request) {
   try {
     veri = await raporVerisi(supabase, bugun)
   } catch (e) {
-    if (isMissingRelationError(e)) {
+    if (gocEksikMi('tahsilat-durumu', e)) {
       return NextResponse.json({ error: 'Veritabanı güncellemesi (0010) uygulanmamış; bu rapor henüz üretilemiyor.' }, { status: 503 })
     }
     console.error('tahsilat-durumu:', e)

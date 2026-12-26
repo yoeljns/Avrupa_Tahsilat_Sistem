@@ -5,8 +5,8 @@ import { fetchAll } from '@/lib/db'
 import { createAdminSupabase } from '@/lib/supabase/admin'
 import { aoaSheet, c2e, workbookResponse, type CellValue } from '@/lib/export/xlsxUtil'
 import { todayISO, trDate } from '@/lib/format'
-import { vadesiGecmisHaritasi } from '@/lib/export/vadesiGecmis'
-import { isMissingRelationError } from '@/components/MigrationNeeded'
+import { bakiyeSayfasi } from '@/lib/export/vadesiGecmis'
+import { gocEksikMi } from '@/lib/gocEksik'
 import { kategorileriYukle } from '@/lib/kategoriler'
 import { kategoriEtiketi } from '@/lib/kategoriMeta'
 
@@ -47,7 +47,7 @@ export async function GET() {
     )
   // Kategori kolonu 0007 ile gelir; göç henüz yoksa rapor kategorisiz üretilir
   const scope = await kapsam(kolonlar + ', kategori').catch((e) => {
-    if (isMissingRelationError(e)) return kapsam(kolonlar)
+    if (gocEksikMi('export/borclar (kategori kolonu)', e)) return kapsam(kolonlar)
     throw e
   })
   const kategoriler = await kategorileriYukle(admin)
@@ -171,29 +171,12 @@ export async function GET() {
   const pesinTakvim = takvimSayfasi('PESIN')
   XLSX.utils.book_append_sheet(wb, aoaSheet(pesinTakvim.matrix, pesinTakvim.widths), 'Peşin Takvim')
 
-  // 4) Bakiyeler ve alacaklar — "Vadesi Geçmiş" BUGÜNE göre (ekranlarla aynı), son hesap tarihine göre değil
+  // 4) Bakiyeler ve alacaklar — "Vadesi Geçmiş" BUGÜNE göre (ekranlarla aynı), son hesap tarihine göre değil.
+  //    Konsinye ve Peşin birlikte sayılır; hemen ardındaki iki sütun Konsinye ve Peşin payıdır.
+  //    Sütun düzeni (başlıklar, hücreler, genişlikler) tek yerde: bakiyeSayfasi (lib/export/vadesiGecmis.ts).
   const bugun = todayISO()
-  const vadesiGecmis = vadesiGecmisHaritasi(scope, bugun)
-  const credits: CellValue[][] = [
-    ['Firma Kodu', 'Firma', 'Peşin Açık €', 'Konsinye Açık €', `Vadesi Geçmiş € (${trDate(bugun)})`, 'Alacak €', 'Toplam Borç €', 'Toplam Ödeme €'],
-    ...balances
-      .filter((b) => b.credit_eur_cents > 0 || b.pesin_open_eur_cents > 0 || b.vadeli_open_eur_cents > 0)
-      .map((b): CellValue[] => {
-        const f = firmById.get(b.firm_id)
-        return [
-          f?.code_norm ?? '',
-          f?.name ?? '',
-          c2e(b.pesin_open_eur_cents),
-          c2e(b.vadeli_open_eur_cents),
-          c2e(vadesiGecmis.get(b.firm_id) ?? 0),
-          c2e(b.credit_eur_cents),
-          c2e(b.total_debt_eur_cents),
-          c2e(b.total_paid_eur_cents),
-        ]
-      })
-      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
-  ]
-  XLSX.utils.book_append_sheet(wb, aoaSheet(credits, [10, 34, 12, 14, 14, 12, 13, 14]), 'Bakiyeler ve Alacaklar')
+  const bakiyeler = bakiyeSayfasi(balances, firmById, scope, bugun)
+  XLSX.utils.book_append_sheet(wb, aoaSheet(bakiyeler.satirlar, bakiyeler.genislikler), 'Bakiyeler ve Alacaklar')
 
   // Dosya adı Türkiye tarihiyle (gece 00:00–03:00 arasında da doğru gün)
   return workbookResponse(wb, `borclar_${bugun}.xlsx`)

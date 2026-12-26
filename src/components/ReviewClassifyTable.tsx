@@ -1,10 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { useToast } from '@/components/ui/Toast'
 import { tamYol } from '@/lib/adres'
+import { useYenile } from '@/lib/gezinme/yenile'
 import { DAVRANISLAR, atanabilirKategoriler, davranisOf, type KategoriMeta } from '@/lib/kategoriMeta'
 
 // Sınıflandırma bekleyen (OTHER) irsaliyeler için toplu onay tablosu.
@@ -22,7 +22,7 @@ export interface ReviewRow {
 }
 
 export default function ReviewClassifyTable({ rows, kategoriler }: { rows: ReviewRow[]; kategoriler?: readonly KategoriMeta[] }) {
-  const router = useRouter()
+  const yenile = useYenile()
   const toast = useToast()
   // Seçenekler yönetim panelindeki aktif kategorilerden; "hesaba katılmaz" olanlar belirtilir
   const TYPES = atanabilirKategoriler(kategoriler).map((k) => ({
@@ -71,7 +71,7 @@ export default function ReviewClassifyTable({ rows, kategoriler }: { rows: Revie
       }
       setSelected({})
       toast(`${body?.applied ?? items.length} irsaliye sınıflandırıldı; ilgili firmalar yeniden hesaplandı.`)
-      router.refresh()
+      yenile()
     } catch {
       setError('Sunucuya ulaşılamadı.')
     } finally {

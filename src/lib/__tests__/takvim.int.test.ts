@@ -8,10 +8,23 @@ import {
   type KalemVerisi,
   type YasDilimi,
 } from '@/lib/borclar/gecikmeDokumu'
+import { eskiTakvimFonksiyonuMu } from '@/lib/gocEksik'
 import { createPgShim } from '@/lib/import/__tests__/pgShim'
 import { runRecompute } from '@/lib/recompute'
 import { gecikmeDagilimi, gunEkle, haftaSutunlari, sutunHucresi, type TakvimFirmaSatiri } from '@/lib/takvim'
-import { KULLANICI, SENTETIK_VERI, SOCKET, firmUuid, gocSql, gocler, kullaniciOlarak, testVeritabaniKur } from './testVeritabani'
+import {
+  IKI_TARAFLI_VERI,
+  KULLANICI,
+  SENTETIK_VERI,
+  SOCKET,
+  firmUuid,
+  geciciVeriyle,
+  gocSql,
+  gocler,
+  kullaniciOlarak,
+  testVeritabaniKur,
+  type Sorgu,
+} from './testVeritabani'
 
 // 0006_takvim.sql ve 0012_borclar.sql doğrulaması (yerel Postgres):
 //   PG_TEST_SOCKET=/tmp/pgs npx vitest run src/lib/__tests__/takvim.int.test.ts
@@ -26,7 +39,15 @@ import { KULLANICI, SENTETIK_VERI, SOCKET, firmUuid, gocSql, gocler, kullaniciOl
 //  7) Ekrandaki HER "gecikmiş" rakamı rpc_gecikme_dokumu'nun bir süzgeciyle kuruşu kuruşuna aynıdır.
 //  8) rpc_taksit_kalemleri hücre ve ay satırı toplamlarıyla tutar; satır sınırı toplamı bozmaz.
 //  9) Yeni fonksiyonlarda da RLS: pazarlamacı yalnız kendi firmaları; anonim çağıramaz.
-// 10) Geri uyum: taraf gönderen önceki uygulama sürümü 0012'den sonra AYNI anahtarları AYNI değerlerle alır.
+// 10) Geri uyum: taraf gönderen önceki uygulama sürümü 0012'den sonra AYNI anahtarları AYNI değerlerle alır
+//     (yeni anahtarlar çıkarılınca yanıt METNİ aynıdır).
+// 11) ay_taraflar (seçili ayın taraf kırılımı): toplamı ay_ozet'tir; kaynakla ve tek taraflı çağrıyla tutar.
+// 12) Gecikmiş koşulu üç fonksiyonda aynıdır (vade < bugün VE kalan > 0): elle yazılmış EKSİ kalanlı
+//     gecikmiş taksit varken de tıklanan her rakam dökümün ve kalem listesinin toplamıdır.
+// 13) Sınır günleri (dün / bugün / bugün + 6 / + 7, 30 / 31 … 90 / 91 gün önce, ayın ilk ve son günü):
+//     üretilen veri bu günlere denk gelmediği için taksitler elle yazılır.
+//
+// Pano ve Firmalar listesindeki iki taraflı gecikmiş anahtarları: vadeTum.int.test.ts
 
 const DB = 'tahsilat_takvim'
 const DB_GERI = 'tahsilat_takvim_geri'
@@ -34,6 +55,7 @@ const BUGUN = '2026-06-15'
 
 type Taraf = 'VADELI' | 'PESIN'
 const TARAFLAR: Taraf[] = ['VADELI', 'PESIN']
+const AY_ALANLARI = ['borc', 'odeme', 'kalan', 'gecikmis'] as const
 const DILIMLER: YasDilimi[] = ['yas_1_30', 'yas_31_60', 'yas_61_90', 'yas_90p']
 /** geçmiş, içinde bulunulan ve ileri bir ay (bugün 15.06.2026) */
 const AYLAR: Array<[string, string]> = [
@@ -57,6 +79,7 @@ interface TarafOzeti {
   yas_90p: number
   firma: number
 }
+type AyOzeti = Record<(typeof AY_ALANLARI)[number], number>
 interface Takvim {
   ozet: {
     toplam_borc: number
@@ -73,7 +96,8 @@ interface Takvim {
     yas_1_30: number
     taraflar: Partial<Record<Taraf, TarafOzeti>>
   }
-  ay_ozet: { borc: number; odeme: number; kalan: number; gecikmis: number }
+  ay_ozet: AyOzeti
+  ay_taraflar: Partial<Record<Taraf, AyOzeti>>
   aylar: Array<{ ay: string; borc: number; kalan: number }>
   kategoriler: Array<{ kod: string; borc: number; kalan: number; gecikmis: number; firma: number }>
   kategoriler_tum: Array<{ kod: string; taraf: Taraf; borc: number; kalan: number; gecikmis: number; firma: number }>
@@ -94,41 +118,15 @@ const topla = (liste: number[]) => liste.reduce((s, x) => s + x, 0)
 const PAZ_FIRMALARI = new Set(Array.from({ length: 10 }, (_, i) => firmUuid(i + 1)))
 
 /**
- * SENTETIK_VERI'de her firmanın tek tipi (dolayısıyla tek tarafı) vardır. Birleşik
- * görünümü sınamak için ilk 30 firmaya KARŞI taraftan da irsaliye eklenir:
- *   kendi tipi PEŞİN olana KONSİNYE; diğerlerine PEŞİN (takip dışı tipli firmalara
- *   dönüşümlü KONSİNYE PEŞİN). Motor önce peşinleri kapattığı için büyük tutarlı
- *   peşinler iki tarafta da kalan bırakır, küçükler kapanır (tek tarafı kapalı firma).
+ * rpc_takvim yanıtından (r) YALNIZ 0012'nin eklediği anahtarları çıkaran SQL ifadesi: üst düzeyde
+ * kategoriler_tum ve ay_taraflar, özette taraflar, firma satırlarında altı anahtar. Kalan, önceki
+ * uygulama sürümünün okuduğu yanıttır; metni 0012 öncesiyle harfi harfine aynı olmalıdır.
  */
-const IKI_TARAFLI_VERI = `
-insert into public.invoices (fis_no, firm_id, invoice_date, turu_raw, belge_no_raw, odeme_plani_raw,
-                             amount_eur_cents, sale_type_auto, plan_parse_status, is_31_12, cancelled_at)
-select 'AVI2026' || lpad((900000 + g)::text, 9, '0'),
-       ('00000000-0000-0000-0000-' || lpad(to_hex((g % 30) + 1), 12, '0'))::uuid,
-       date '2026-01-05' + ((g * 11) % 290),
-       '(08) Toptan Satış İrsaliyesi', '', '',
-       case when (g % 30) % 3 = 0 then 4000000 + (abs(hashtext('k' || g)) % 5000000)
-            else 20000 + (abs(hashtext('k' || g)) % 900000) end,
-       case when g % 5 = 0 then 'KONSINYE'
-            when g % 5 = 4 and (g / 30) % 2 = 0 then 'KONSINYE_PESIN'
-            else 'PESIN' end,
-       'ok', false, null
-from generate_series(1, 240) g;
-
-insert into public.installments (invoice_id, firm_id, side, seq, due_date, amount_eur_cents, source, no_date_flag)
-select i.id, i.firm_id,
-       case when i.sale_type_auto = 'PESIN' then 'PESIN' else 'VADELI' end,
-       s,
-       case when i.sale_type_auto = 'PESIN' then i.invoice_date
-            else (date_trunc('month', i.invoice_date) + (s || ' month')::interval + interval '9 day')::date end,
-       case when s < k.n then i.amount_eur_cents / k.n
-            else i.amount_eur_cents - (i.amount_eur_cents / k.n) * (k.n - 1) end,
-       'auto_plan', false
-from public.invoices i
-cross join lateral (select case when i.sale_type_auto = 'PESIN' then 1 else 1 + (abs(hashtext(i.fis_no)) % 3) end as n) k
-cross join lateral generate_series(1, k.n) s
-where i.fis_no >= 'AVI2026000900000';
-`
+const ESKI_YANIT_SQL = `jsonb_set(
+  (r - 'kategoriler_tum'::text - 'ay_taraflar'::text) #- '{ozet,taraflar}',
+  '{firmalar}',
+  coalesce((select jsonb_agg(f.v - array['once_gecikmis', 'sonra_gecikmis', 'kalan_vadeli', 'kalan_pesin', 'gecikmis_vadeli', 'gecikmis_pesin'] order by f.n)
+            from jsonb_array_elements(r -> 'firmalar') with ordinality as f(v, n)), '[]'::jsonb))`
 
 describe.skipIf(!SOCKET)('0006: rpc_takvim', () => {
   let pool: Pool
@@ -144,19 +142,17 @@ describe.skipIf(!SOCKET)('0006: rpc_takvim', () => {
     await pool?.end()
   })
 
-  async function takvim(uid: string, side: string | null, bas: string, son: string, kategoriler: string[] | null = null): Promise<Takvim> {
-    const [r] = await kullaniciOlarak<{ r: Takvim }>(pool, uid, `select public.rpc_takvim($1, $2, $3, $4, $5) as r`, [
-      side,
-      bas,
-      son,
-      BUGUN,
-      kategoriler,
-    ])
+  /** `kim`: kullanıcı kimliği (her çağrı kendi işleminde) ya da açık bir işlemin sorgu işlevi (geciciVeriyle) */
+  const calistir = <T>(kim: string | Sorgu, sql: string, params: unknown[]): Promise<T[]> =>
+    typeof kim === 'string' ? kullaniciOlarak<T>(pool, kim, sql, params) : kim<T>(sql, params)
+
+  async function takvim(kim: string | Sorgu, side: string | null, bas: string, son: string, kategoriler: string[] | null = null): Promise<Takvim> {
+    const [r] = await calistir<{ r: Takvim }>(kim, `select public.rpc_takvim($1, $2, $3, $4, $5) as r`, [side, bas, son, BUGUN, kategoriler])
     return r.r
   }
 
-  async function dokum(uid: string, k: Kapsam = {}): Promise<GecikmeVerisi> {
-    const [r] = await kullaniciOlarak<{ r: GecikmeVerisi }>(pool, uid, `select public.rpc_gecikme_dokumu($1, $2, $3, $4, $5, $6) as r`, [
+  async function dokum(kim: string | Sorgu, k: Kapsam = {}): Promise<GecikmeVerisi> {
+    const [r] = await calistir<{ r: GecikmeVerisi }>(kim, `select public.rpc_gecikme_dokumu($1, $2, $3, $4, $5, $6) as r`, [
       BUGUN,
       k.taraf ?? null,
       k.kategoriler ?? null,
@@ -167,8 +163,8 @@ describe.skipIf(!SOCKET)('0006: rpc_takvim', () => {
     return r.r
   }
 
-  async function kalemler(uid: string, firma: string, k: Kapsam & { yalnizGecikmis?: boolean; sinir?: number | null } = {}): Promise<KalemVerisi> {
-    const [r] = await kullaniciOlarak<{ r: KalemVerisi }>(pool, uid, `select public.rpc_taksit_kalemleri($1, $2, $3, $4, $5, $6, $7, $8) as r`, [
+  async function kalemler(kim: string | Sorgu, firma: string, k: Kapsam & { yalnizGecikmis?: boolean; sinir?: number | null } = {}): Promise<KalemVerisi> {
+    const [r] = await calistir<{ r: KalemVerisi }>(kim, `select public.rpc_taksit_kalemleri($1, $2, $3, $4, $5, $6, $7, $8) as r`, [
       BUGUN,
       firma,
       k.bas ?? null,
@@ -368,7 +364,16 @@ describe.skipIf(!SOCKET)('0006: rpc_takvim', () => {
         ] as const) {
           expect(tum.ozet[alan], `${bas} ${alan}`).toBe(v.ozet[alan] + p.ozet[alan])
         }
-        for (const alan of ['borc', 'odeme', 'kalan', 'gecikmis'] as const) expect(tum.ay_ozet[alan], alan).toBe(v.ay_ozet[alan] + p.ay_ozet[alan])
+        for (const alan of AY_ALANLARI) expect(tum.ay_ozet[alan], alan).toBe(v.ay_ozet[alan] + p.ay_ozet[alan])
+        // seçili ayın taraf kırılımı: iki tarafın toplamı ay özetidir; her taraf kendi sayfasındaki ay özetidir
+        // (o ayda satırı olmayan taraf yer almaz; kendi sayfasındaki ay özeti sıfırdır)
+        const sifir: AyOzeti = { borc: 0, odeme: 0, kalan: 0, gecikmis: 0 }
+        for (const alan of AY_ALANLARI) expect(topla(TARAFLAR.map((x) => tum.ay_taraflar[x]?.[alan] ?? 0)), `${bas} ay_taraflar ${alan}`).toBe(tum.ay_ozet[alan])
+        expect(tum.ay_taraflar.VADELI ?? sifir, `${bas} VADELI`).toEqual(v.ay_ozet)
+        expect(tum.ay_taraflar.PESIN ?? sifir, `${bas} PESIN`).toEqual(p.ay_ozet)
+        // tek taraflı çağrıda kırılım yalnız o taraftır ve ay özetinin kendisidir
+        expect(v.ay_taraflar).toEqual(tum.ay_taraflar.VADELI ? { VADELI: v.ay_ozet } : {})
+        expect(p.ay_taraflar).toEqual(tum.ay_taraflar.PESIN ? { PESIN: p.ay_ozet } : {})
 
         const va = new Map(v.aylar.map((a) => [a.ay, a]))
         const pa = new Map(p.aylar.map((a) => [a.ay, a]))
@@ -412,6 +417,8 @@ describe.skipIf(!SOCKET)('0006: rpc_takvim', () => {
 
     it('yeni anahtarlar kaynak taksitlerle tutar: taraf kırılımı, yaşlandırma, firma başına gecikmiş uçları', async () => {
       const k = await kaynak()
+      /** her ayda ay_taraflar'da yer alan taraf sayısı (iki taraflı ay gerçekten sınanmış olsun) */
+      const aydakiTarafSayilari: number[] = []
       for (const [bas, son] of AYLAR) {
         const t = await takvim(KULLANICI.TAHSILAT, null, bas, son)
         expect(Object.keys(t.ozet.taraflar).sort()).toEqual(['PESIN', 'VADELI'])
@@ -438,6 +445,22 @@ describe.skipIf(!SOCKET)('0006: rpc_takvim', () => {
           expect(topla(TARAFLAR.map((x) => t.ozet.taraflar[x]![alan])), alan).toBe(ozet)
         }
 
+        // seçili ayın taraf kırılımı: ay_ozet ile aynı satırlar (ay penceresi); o ayda satırı olmayan taraf yer almaz
+        const ayda = k.filter((r) => aralikta(r, bas, son))
+        const aydakiTaraflar = TARAFLAR.filter((x) => ayda.some((r) => r.side === x))
+        aydakiTarafSayilari.push(aydakiTaraflar.length)
+        expect(Object.keys(t.ay_taraflar).sort(), bas).toEqual([...aydakiTaraflar].sort())
+        for (const taraf of aydakiTaraflar) {
+          const s = ayda.filter((r) => r.side === taraf)
+          expect(t.ay_taraflar[taraf], `${bas} ${taraf}`).toEqual({
+            borc: topla(s.map((r) => r.borc)),
+            odeme: topla(s.map((r) => r.borc - r.kalan)),
+            kalan: topla(s.map((r) => r.kalan)),
+            gecikmis: topla(s.map(gecikmisi)),
+          })
+        }
+        for (const alan of AY_ALANLARI) expect(topla(TARAFLAR.map((x) => t.ay_taraflar[x]?.[alan] ?? 0)), `${bas} ${alan}`).toBe(t.ay_ozet[alan])
+
         for (const f of t.firmalar) {
           const s = k.filter((r) => r.firm_id === f.firm_id)
           expect(f.once_gecikmis, f.kod).toBe(topla(s.filter((r) => r.due_date < bas).map(gecikmisi)))
@@ -454,6 +477,14 @@ describe.skipIf(!SOCKET)('0006: rpc_takvim', () => {
           expect(d.once + d.ayIci + d.sonra).toBe(f.gecikmis)
         }
       }
+      // üç ayın içinde hem iki tarafın da vadesi olan hem yalnız bir tarafın vadesi olan ay vardır
+      expect(Math.max(...aydakiTarafSayilari)).toBe(2)
+      expect(Math.min(...aydakiTarafSayilari)).toBe(1)
+
+      // hiç vadesi olmayan ay: ay özeti sıfır, taraf kırılımı boş nesne (hata değil)
+      const bos = await takvim(KULLANICI.TAHSILAT, null, '2031-06-01', '2031-06-30')
+      expect(bos.ay_ozet).toEqual({ borc: 0, odeme: 0, kalan: 0, gecikmis: 0 })
+      expect(bos.ay_taraflar).toEqual({})
     })
 
     it('süzgeç düğmeleri (kategori × taraf) taraftan ve süzgeçten bağımsızdır; tek tarafta kırılım yalnız o taraftır', async () => {
@@ -487,17 +518,103 @@ describe.skipIf(!SOCKET)('0006: rpc_takvim', () => {
       expect(Object.keys(kp.ozet.taraflar)).toEqual(['VADELI'])
       expect(kp.ozet.taraflar.VADELI!.kalan).toBe(kp.ozet.toplam_kalan)
       expect(kp.ozet.toplam_kalan).toBe(tum.kategoriler_tum.find((x) => x.kod === 'KONSINYE_PESIN')!.kalan)
+      // seçili ayın taraf kırılımı da aynı kurala uyar: tek tarafta yalnız o taraf, süzgeçle birlikte daralır
+      expect(Object.keys(tum.ay_taraflar).sort()).toEqual(['PESIN', 'VADELI'])
+      expect(v.ay_taraflar).toEqual({ VADELI: tum.ay_taraflar.VADELI })
+      expect(kp.ay_taraflar).toEqual({ VADELI: kp.ay_ozet })
+      expect(kp.ay_ozet.borc).toBeGreaterThan(0)
+      expect(kp.ay_ozet.borc).toBeLessThan(v.ay_ozet.borc)
       // eski "kategoriler" anahtarı seçili tarafın tipleridir; taraf yokken bütün tipler
       expect(tum.kategoriler.map((x) => x.kod).sort()).toEqual(['KONSINYE', 'KONSINYE_PESIN', 'PESIN'])
       expect(v.kategoriler.map((x) => x.kod).sort()).toEqual(['KONSINYE', 'KONSINYE_PESIN'])
       // boş kesişim: sıfırlar ve boş liste (hata değil)
       expect(pesinKat.ozet.toplam_kalan).toBe(0)
       expect(pesinKat.ozet.taraflar).toEqual({})
+      expect(pesinKat.ay_taraflar).toEqual({})
       expect(pesinKat.firmalar).toEqual([])
     })
 
+    type DokumKapsami = { taraf: Taraf | null; kategoriler: string[] | null }
+
+    /**
+     * Bir kapsam ve ay için ekrandaki HER "gecikmiş" rakamı = dökümün bir süzgeci. `kim` açık bir işlemin
+     * sorgu işlevi de olabilir: aynı eşitlikler elle bozulmuş veride de (eksi kalan) sınanır.
+     * Ekrana yeni bir "gecikmiş" rakamı eklenirse BURAYA eklenir.
+     */
+    async function gecikmisEsitlikleri(kim: string | Sorgu, kapsam: DokumKapsami, bas: string, son: string): Promise<Takvim> {
+      const ad = `${kapsam.taraf ?? 'tümü'} ${kapsam.kategoriler?.join('+') ?? ''} ${bas}`
+      const t = await takvim(kim, kapsam.taraf, bas, son, kapsam.kategoriler)
+      const firmaOf = new Map(t.firmalar.map((f) => [f.firm_id, f]))
+      expect(t.ozet.gecikmis, ad).toBeGreaterThan(0)
+
+      // 1) Özet şeridi "Gecikmiş" ve satırlardaki "… gecikmiş" (tüm vadeler)
+      const hepsi = await dokum(kim, kapsam)
+      expect(hepsi.toplam, ad).toBe(t.ozet.gecikmis)
+      expect(topla(hepsi.satirlar.map((s) => s[3])), ad).toBe(hepsi.toplam)
+      expect(topla(hepsi.satirlar.map((s) => s[4])), ad).toBe(hepsi.adet)
+      const firmaBasina = firmaToplamlari(hepsi)
+      expect(new Set(firmaBasina.keys())).toEqual(new Set(t.firmalar.filter((f) => f.gecikmis > 0).map((f) => f.firm_id)))
+      for (const [id, tutar] of firmaBasina) expect(tutar, `${ad} ${id}`).toBe(firmaOf.get(id)!.gecikmis)
+      // taraf ayrımı her satırda: toplamı firmanın taraf kırılımıdır
+      for (const taraf of TARAFLAR) {
+        expect(topla(hepsi.satirlar.filter((s) => s[2] === taraf).map((s) => s[3])), `${ad} ${taraf}`).toBe(
+          topla(t.firmalar.map((f) => (taraf === 'VADELI' ? f.gecikmis_vadeli : f.gecikmis_pesin))),
+        )
+        expect(topla(hepsi.satirlar.filter((s) => s[2] === taraf).map((s) => s[3])), `${ad} özet ${taraf}`).toBe(t.ozet.taraflar[taraf]?.gecikmis ?? 0)
+      }
+      // saf model: alt toplam satırı (tablodaki süzgeçle) ve tek firma
+      const model = gecikmeDokumuKur(hepsi)
+      expect(model.tutar).toBe(t.ozet.gecikmis)
+      const gorunen = t.firmalar.filter((_, i) => i % 3 === 0)
+      expect(gecikmeDokumuKur(hepsi, new Set(gorunen.map((f) => f.firm_id))).tutar, ad).toBe(topla(gorunen.map((f) => f.gecikmis)))
+
+      // 2) "Önceki aylar" hücreleri ve alt toplamı
+      const once = await dokum(kim, { ...kapsam, son: gunEkle(bas, -1) })
+      expect(once.toplam, ad).toBe(topla(t.firmalar.map((f) => f.once_gecikmis)))
+      const onceOf = firmaToplamlari(once)
+      for (const f of t.firmalar) expect(onceOf.get(f.firm_id) ?? 0, `${ad} önce ${f.kod}`).toBe(f.once_gecikmis)
+
+      // 3) "Sonraki aylar" hücreleri ve alt toplamı
+      const sonra = await dokum(kim, { ...kapsam, bas: gunEkle(son, 1) })
+      expect(sonra.toplam, ad).toBe(topla(t.firmalar.map((f) => f.sonra_gecikmis)))
+      const sonraOf = firmaToplamlari(sonra)
+      for (const f of t.firmalar) expect(sonraOf.get(f.firm_id) ?? 0, `${ad} sonra ${f.kod}`).toBe(f.sonra_gecikmis)
+
+      // 4) Özet şeridi "… kalan → vadesi geçti" (seçili ayın içi) ve taraf kırılımı (ay_taraflar)
+      const ayIci = await dokum(kim, { ...kapsam, bas, son })
+      expect(ayIci.toplam, ad).toBe(t.ay_ozet.gecikmis)
+      for (const taraf of TARAFLAR) {
+        expect(topla(ayIci.satirlar.filter((s) => s[2] === taraf).map((s) => s[3])), `${ad} ay içi ${taraf}`).toBe(t.ay_taraflar[taraf]?.gecikmis ?? 0)
+      }
+      // üç parça = tamamı
+      expect(once.toplam + ayIci.toplam + sonra.toplam, ad).toBe(hepsi.toplam)
+
+      // 5) Yaşlandırma kutuları ve taraf kırılımları
+      for (const d of DILIMLER) {
+        const a = yasAraligi(d, BUGUN)
+        const dilim = await dokum(kim, { ...kapsam, bas: a.bas, son: a.son })
+        expect(dilim.toplam, `${ad} ${d}`).toBe(t.ozet[d])
+        for (const taraf of TARAFLAR) {
+          expect(topla(dilim.satirlar.filter((s) => s[2] === taraf).map((s) => s[3])), `${ad} ${d} ${taraf}`).toBe(t.ozet.taraflar[taraf]?.[d] ?? 0)
+        }
+      }
+      return t
+    }
+
+    /** Süzgeç düğmelerindeki gecikmiş rakamları (kategori × taraf) = dökümün taraf / kategori süzgeci */
+    async function dugmeEsitlikleri(kim: string | Sorgu, t: Takvim): Promise<void> {
+      // Tümü · Konsinye tarafı · Peşin tarafı
+      for (const taraf of TARAFLAR) {
+        expect((await dokum(kim, { taraf })).toplam, taraf).toBe(topla(t.kategoriler_tum.filter((x) => x.taraf === taraf).map((x) => x.gecikmis)))
+      }
+      // tek tek kategoriler
+      for (const kod of new Set(t.kategoriler_tum.map((x) => x.kod))) {
+        expect((await dokum(kim, { kategoriler: [kod] })).toplam, kod).toBe(topla(t.kategoriler_tum.filter((x) => x.kod === kod).map((x) => x.gecikmis)))
+      }
+    }
+
     it('her "gecikmiş" rakamı dökümün bir süzgeciyle kuruşu kuruşuna aynıdır', async () => {
-      const kapsamlar: Array<{ taraf: Taraf | null; kategoriler: string[] | null }> = [
+      const kapsamlar: DokumKapsami[] = [
         { taraf: null, kategoriler: null },
         { taraf: 'VADELI', kategoriler: null },
         { taraf: 'PESIN', kategoriler: null },
@@ -506,76 +623,14 @@ describe.skipIf(!SOCKET)('0006: rpc_takvim', () => {
         { taraf: null, kategoriler: ['PESIN', 'KONSINYE'] },
       ]
       for (const kapsam of kapsamlar) {
-        for (const [bas, son] of AYLAR) {
-          const ad = `${kapsam.taraf ?? 'tümü'} ${kapsam.kategoriler?.join('+') ?? ''} ${bas}`
-          const t = await takvim(KULLANICI.TAHSILAT, kapsam.taraf, bas, son, kapsam.kategoriler)
-          const firmaOf = new Map(t.firmalar.map((f) => [f.firm_id, f]))
-          expect(t.ozet.gecikmis, ad).toBeGreaterThan(0)
-
-          // 1) Özet şeridi "Gecikmiş" ve satırlardaki "… gecikmiş" (tüm vadeler)
-          const hepsi = await dokum(KULLANICI.TAHSILAT, kapsam)
-          expect(hepsi.toplam, ad).toBe(t.ozet.gecikmis)
-          expect(topla(hepsi.satirlar.map((s) => s[3])), ad).toBe(hepsi.toplam)
-          expect(topla(hepsi.satirlar.map((s) => s[4])), ad).toBe(hepsi.adet)
-          const firmaBasina = firmaToplamlari(hepsi)
-          expect(new Set(firmaBasina.keys())).toEqual(new Set(t.firmalar.filter((f) => f.gecikmis > 0).map((f) => f.firm_id)))
-          for (const [id, tutar] of firmaBasina) expect(tutar, `${ad} ${id}`).toBe(firmaOf.get(id)!.gecikmis)
-          // taraf ayrımı her satırda: toplamı firmanın taraf kırılımıdır
-          for (const taraf of TARAFLAR) {
-            expect(topla(hepsi.satirlar.filter((s) => s[2] === taraf).map((s) => s[3])), `${ad} ${taraf}`).toBe(
-              topla(t.firmalar.map((f) => (taraf === 'VADELI' ? f.gecikmis_vadeli : f.gecikmis_pesin))),
-            )
-          }
-          // saf model: alt toplam satırı (tablodaki süzgeçle) ve tek firma
-          const model = gecikmeDokumuKur(hepsi)
-          expect(model.tutar).toBe(t.ozet.gecikmis)
-          const gorunen = t.firmalar.filter((_, i) => i % 3 === 0)
-          expect(gecikmeDokumuKur(hepsi, new Set(gorunen.map((f) => f.firm_id))).tutar, ad).toBe(topla(gorunen.map((f) => f.gecikmis)))
-
-          // 2) "Önceki aylar" hücreleri ve alt toplamı
-          const once = await dokum(KULLANICI.TAHSILAT, { ...kapsam, son: gunEkle(bas, -1) })
-          expect(once.toplam, ad).toBe(topla(t.firmalar.map((f) => f.once_gecikmis)))
-          const onceOf = firmaToplamlari(once)
-          for (const f of t.firmalar) expect(onceOf.get(f.firm_id) ?? 0, `${ad} önce ${f.kod}`).toBe(f.once_gecikmis)
-
-          // 3) "Sonraki aylar" hücreleri ve alt toplamı
-          const sonra = await dokum(KULLANICI.TAHSILAT, { ...kapsam, bas: gunEkle(son, 1) })
-          expect(sonra.toplam, ad).toBe(topla(t.firmalar.map((f) => f.sonra_gecikmis)))
-          const sonraOf = firmaToplamlari(sonra)
-          for (const f of t.firmalar) expect(sonraOf.get(f.firm_id) ?? 0, `${ad} sonra ${f.kod}`).toBe(f.sonra_gecikmis)
-
-          // 4) Özet şeridi "… kalan → vadesi geçti" (seçili ayın içi)
-          const ayIci = await dokum(KULLANICI.TAHSILAT, { ...kapsam, bas, son })
-          expect(ayIci.toplam, ad).toBe(t.ay_ozet.gecikmis)
-          // üç parça = tamamı
-          expect(once.toplam + ayIci.toplam + sonra.toplam, ad).toBe(hepsi.toplam)
-
-          // 5) Yaşlandırma kutuları ve taraf kırılımları
-          for (const d of DILIMLER) {
-            const a = yasAraligi(d, BUGUN)
-            const dilim = await dokum(KULLANICI.TAHSILAT, { ...kapsam, bas: a.bas, son: a.son })
-            expect(dilim.toplam, `${ad} ${d}`).toBe(t.ozet[d])
-            for (const taraf of TARAFLAR) {
-              expect(topla(dilim.satirlar.filter((s) => s[2] === taraf).map((s) => s[3])), `${ad} ${d} ${taraf}`).toBe(t.ozet.taraflar[taraf]?.[d] ?? 0)
-            }
-          }
-        }
+        for (const [bas, son] of AYLAR) await gecikmisEsitlikleri(KULLANICI.TAHSILAT, kapsam, bas, son)
       }
     })
 
     it('süzgeç düğmelerindeki gecikmiş rakamları ve tek firma dökümü de aynıdır', async () => {
       const [bas, son] = AYLAR[1]
       const t = await takvim(KULLANICI.TAHSILAT, null, bas, son)
-      // Tümü · Konsinye tarafı · Peşin tarafı
-      for (const taraf of TARAFLAR) {
-        expect((await dokum(KULLANICI.TAHSILAT, { taraf })).toplam, taraf).toBe(topla(t.kategoriler_tum.filter((x) => x.taraf === taraf).map((x) => x.gecikmis)))
-      }
-      // tek tek kategoriler
-      for (const kod of new Set(t.kategoriler_tum.map((x) => x.kod))) {
-        expect((await dokum(KULLANICI.TAHSILAT, { kategoriler: [kod] })).toplam, kod).toBe(
-          topla(t.kategoriler_tum.filter((x) => x.kod === kod).map((x) => x.gecikmis)),
-        )
-      }
+      await dugmeEsitlikleri(KULLANICI.TAHSILAT, t)
       // tek firma: sunucu süzgeci = tablodaki satır; ay satırları toplamı verir
       const gecikenler = t.firmalar.filter((f) => f.gecikmis > 0)
       expect(gecikenler.length).toBeGreaterThan(5)
@@ -671,6 +726,224 @@ describe.skipIf(!SOCKET)('0006: rpc_takvim', () => {
       expect((await kalemler(KULLANICI.TAHSILAT, f.firm_id, { sinir: null })).sinir).toBe(500)
     })
 
+    it('EKSİ kalanlı gecikmiş taksit (elle bozulmuş veri): tıklanan her gecikmiş rakamı yine dökümün ve kalem listesinin toplamıdır', async () => {
+      // Motor eksi kalan üretmez (yukarıda sınanır) ama veritabanında bunu zorlayan bir kısıt yoktur. "Gecikmiş"
+      // koşulu (vade < bugün VE kalan > 0) üç fonksiyonda harfiyen aynı olmasaydı böyle bir satır, tıklanan rakam ile
+      // açılan dökümün toplamını birbirinden ayırırdı. Dört taksit işlemin içinde eksiye çevrilir; sonunda geri alınır.
+      const [bas, son] = AYLAR[0] // Mart: "önceki aylar" = Ocak–Şubat, "sonraki aylar" = Nisan → dün
+      const temiz = await takvim(KULLANICI.TAHSILAT, null, bas, son)
+      const bozulacak: Array<{ ad: string; bas: string; son: string; taraf: Taraf; eksi: number }> = [
+        { ad: 'önceki aylar, Konsinye', bas: '2026-01-01', son: gunEkle(bas, -1), taraf: 'VADELI', eksi: -1_111 },
+        { ad: 'ay içi, Peşin', bas, son, taraf: 'PESIN', eksi: -2_222 },
+        { ad: 'ay içi, Konsinye', bas, son, taraf: 'VADELI', eksi: -3_333 },
+        { ad: 'sonraki aylar, Peşin', bas: gunEkle(son, 1), son: gunEkle(BUGUN, -1), taraf: 'PESIN', eksi: -4_444 },
+      ]
+      const bozulan: Array<{ id: string; firm_id: string; kalan: number; eksi: number }> = []
+      let kaynakta = { net: 0, gecikmis: 0 }
+
+      await geciciVeriyle(
+        pool,
+        KULLANICI.TAHSILAT,
+        async (yaz) => {
+          for (const b of bozulacak) {
+            const [satir] = await yaz<{ id: string; firm_id: string; kalan: number }>(
+              `select t.id, t.firm_id, t.remaining_eur_cents as kalan
+               from public.installments t
+               join public.firms f on f.id = t.firm_id
+               join public.invoices i on i.id = t.invoice_id
+               where t.remaining_eur_cents > 0 and t.side = $1 and t.due_date between $2 and $3
+               order by f.code_norm, i.fis_no, t.seq
+               limit 1`,
+              [b.taraf, b.bas, b.son],
+            )
+            expect(satir, b.ad).toBeDefined()
+            await yaz(`update public.installments set remaining_eur_cents = $2 where id = $1`, [satir.id, b.eksi])
+            bozulan.push({ ...satir, eksi: b.eksi })
+          }
+          const toplamlar = await yaz<{ net: number; gecikmis: number }>(
+            `select coalesce(sum(remaining_eur_cents) filter (where due_date < $1), 0)::bigint as net,
+                    coalesce(sum(remaining_eur_cents) filter (where due_date < $1 and remaining_eur_cents > 0), 0)::bigint as gecikmis
+             from public.v_installments_scope`,
+            [BUGUN],
+          )
+          kaynakta = toplamlar[0]
+        },
+        async (sor) => {
+          // denetim: bozulma gerçekleşti — "kalan > 0" koşulu olmayan toplam gecikmişten ayrışıyor
+          const beklenen = temiz.ozet.gecikmis - topla(bozulan.map((x) => x.kalan))
+          expect(kaynakta.gecikmis).toBe(beklenen)
+          expect(kaynakta.net).toBe(beklenen + topla(bozulan.map((x) => x.eksi)))
+          expect(kaynakta.net).toBeLessThan(kaynakta.gecikmis)
+
+          // döküm eksi satırları saymaz; takvimin özeti de aynı rakamı verir
+          expect((await dokum(sor)).toplam).toBe(beklenen)
+          // takvimdeki her gecikmiş rakamı (özet, firma satırı, önceki / sonraki aylar, ay içi, taraf kırılımları,
+          // yaşlandırma) = döküm: iki taraf birlikte, taraflar tek tek ve her kategori süzgeciyle
+          const t = await gecikmisEsitlikleri(sor, { taraf: null, kategoriler: null }, bas, son)
+          expect(t.ozet.gecikmis).toBe(beklenen)
+          for (const taraf of TARAFLAR) await gecikmisEsitlikleri(sor, { taraf, kategoriler: null }, bas, son)
+          for (const k of t.kategoriler) {
+            const s = await gecikmisEsitlikleri(sor, { taraf: null, kategoriler: [k.kod] }, bas, son)
+            // eski "kategoriler" anahtarındaki gecikmiş de o kategorinin dökümüdür
+            expect(k.gecikmis, k.kod).toBe(s.ozet.gecikmis)
+          }
+          // süzgeç düğmeleri (kategori × taraf)
+          await dugmeEsitlikleri(sor, t)
+
+          // kalem listesi: bozuk satır listede görünür (gizlenmez) ama gecikmiş toplamına girmez
+          const firmalar = new Set(bozulan.map((x) => x.firm_id))
+          for (const firma of firmalar) {
+            const f = t.firmalar.find((x) => x.firm_id === firma)!
+            expect(f, firma).toBeDefined()
+            const hepsi = await kalemler(sor, firma, { sinir: 2000 })
+            expect(hepsi.kesildi).toBe(false)
+            const sayisal = (a: number, b: number) => a - b
+            expect(hepsi.kalemler.filter((x) => x.kalan < 0).map((x) => x.kalan).sort(sayisal), f.kod).toEqual(
+              bozulan.filter((x) => x.firm_id === firma).map((x) => x.eksi).sort(sayisal),
+            )
+            expect(kalemToplami(hepsi.kalemler, BUGUN), f.kod).toEqual(hepsi.toplam)
+            expect(hepsi.toplam.gecikmis, f.kod).toBe(f.gecikmis)
+            const gecikenler = await kalemler(sor, firma, { yalnizGecikmis: true, sinir: 2000 })
+            expect(gecikenler.kalemler.every((x) => x.kalan > 0 && x.vade < BUGUN)).toBe(true)
+            expect(topla(gecikenler.kalemler.map((x) => x.kalan)), f.kod).toBe(f.gecikmis)
+            expect([gecikenler.toplam.kalan, gecikenler.toplam.gecikmis], f.kod).toEqual([f.gecikmis, f.gecikmis])
+            expect((await dokum(sor, { firma })).toplam, f.kod).toBe(f.gecikmis)
+          }
+        },
+      )
+      expect(bozulan).toHaveLength(bozulacak.length)
+
+      // işlem geri alındı: veri öteki testler için değişmedi
+      expect(await takvim(KULLANICI.TAHSILAT, null, bas, son)).toEqual(temiz)
+    })
+
+    it('SINIR GÜNLERİ (elle yazılmış vadeler): bugün vadeli olan gecikmiş değildir; 7 gün = bugün … bugün + 6; dilimler ve ay uçları ne çakışır ne boşluk bırakır', async () => {
+      // Üretilen veride sınır günlerine düşen taksit yoktur: "<" yerine "<=" yazılsa ya da bir pencere bir gün
+      // kaysa rakamlar değişmez, öteki testler bunu görmezdi. Burada bütün kalanlar işlemin içinde sıfırlanır,
+      // her tarafa sınır günlerinin her birinde birer taksit konur (bugüne uzaklık, gün). Kalanlar ikinin
+      // kuvvetleridir: toplam, hangi günlerin sayıldığını tek başına söyler. Sonunda hepsi geri alınır.
+      const UZAKLIK = [-91, -90, -61, -60, -31, -30, -15, -14, -1, 0, 6, 7, 15, 16] // −15 = 31 Mayıs, −14 = 1 Haziran, 15 = 30 Haziran
+      const tutar = (taraf: Taraf, u: number) => 2 ** (UZAKLIK.indexOf(u) + (taraf === 'PESIN' ? UZAKLIK.length : 0))
+      const say = (taraf: Taraf, uzakliklar: number[]) => topla(uzakliklar.map((u) => tutar(taraf, u)))
+      const ikisi = (uzakliklar: number[]) => topla(TARAFLAR.map((t) => say(t, uzakliklar)))
+      const GECIKMIS = [-91, -90, -61, -60, -31, -30, -15, -14, -1]
+      const OZET = {
+        gecikmis: GECIKMIS,
+        yakin_7: [0, 6],
+        yas_gelmemis: [0, 6, 7, 15, 16],
+        yas_1_30: [-30, -15, -14, -1],
+        yas_31_60: [-60, -31],
+        yas_61_90: [-90, -61],
+        yas_90p: [-91],
+      }
+      const AY_SINIRLARI = [
+        { bas: '2026-06-01', son: '2026-06-30', kalan: [-14, -1, 0, 6, 7, 15], gecikmis: [-14, -1], once: [-91, -90, -61, -60, -31, -30, -15], sonra: [] },
+        { bas: '2026-05-01', son: '2026-05-31', kalan: [-31, -30, -15], gecikmis: [-31, -30, -15], once: [-91, -90, -61, -60], sonra: [-14, -1] },
+      ]
+      const satirlar: Array<{ firm_id: string; taraf: Taraf; uzaklik: number }> = []
+
+      await geciciVeriyle(
+        pool,
+        KULLANICI.TAHSILAT,
+        async (yaz) => {
+          await yaz(`update public.installments set remaining_eur_cents = 0 where remaining_eur_cents is not null`)
+          for (const taraf of TARAFLAR) {
+            const secilen = await yaz<{ id: string; firm_id: string }>(
+              // firma başına en çok üç taksit: günler birkaç firmaya dağılsın
+              `select x.id, x.firm_id
+               from (select t.id, t.firm_id, f.code_norm, row_number() over (partition by t.firm_id order by i.fis_no, t.seq) as sira
+                     from public.installments t
+                     join public.firms f on f.id = t.firm_id
+                     join public.invoices i on i.id = t.invoice_id
+                     where t.remaining_eur_cents is not null and t.side = $1) x
+               where x.sira <= 3
+               order by x.code_norm, x.sira
+               limit $2`,
+              [taraf, UZAKLIK.length],
+            )
+            expect(secilen, taraf).toHaveLength(UZAKLIK.length)
+            for (const [i, x] of secilen.entries()) {
+              await yaz(`update public.installments set due_date = $2, amount_eur_cents = $3, remaining_eur_cents = $3 where id = $1`, [
+                x.id,
+                gunEkle(BUGUN, UZAKLIK[i]),
+                tutar(taraf, UZAKLIK[i]),
+              ])
+              satirlar.push({ firm_id: x.firm_id, taraf, uzaklik: UZAKLIK[i] })
+            }
+          }
+        },
+        async (sor) => {
+          const firmalar = Array.from(new Set(satirlar.map((x) => x.firm_id)))
+          expect(firmalar.length).toBeGreaterThanOrEqual(5)
+          /** firmanın o günlerdeki kalanı */
+          const firmada = (firma: string, uzakliklar: number[], taraflar: Taraf[] = TARAFLAR) =>
+            topla(satirlar.filter((x) => x.firm_id === firma && taraflar.includes(x.taraf) && uzakliklar.includes(x.uzaklik)).map((x) => tutar(x.taraf, x.uzaklik)))
+
+          for (const ay of AY_SINIRLARI) {
+            const t = await takvim(sor, null, ay.bas, ay.son)
+            for (const [alan, gunler] of Object.entries(OZET) as Array<[keyof typeof OZET, number[]]>) {
+              expect(t.ozet[alan], alan).toBe(ikisi(gunler))
+              for (const taraf of TARAFLAR) expect(t.ozet.taraflar[taraf]![alan], `${taraf} ${alan}`).toBe(say(taraf, gunler))
+            }
+            expect(t.ozet.toplam_kalan).toBe(ikisi(UZAKLIK))
+            // eski anahtar: vadesi gelmemiş + ilk 30 gün
+            expect(t.ozet.yas_0_30).toBe(ikisi([...OZET.yas_gelmemis, ...OZET.yas_1_30]))
+            // seçili ay ve taraf kırılımı: ayın ilk ve son günü içeridedir
+            expect([t.ay_ozet.kalan, t.ay_ozet.gecikmis], ay.bas).toEqual([ikisi(ay.kalan), ikisi(ay.gecikmis)])
+            for (const taraf of TARAFLAR) {
+              const a = t.ay_taraflar[taraf]!
+              expect([a.kalan, a.gecikmis], `${ay.bas} ${taraf}`).toEqual([say(taraf, ay.kalan), say(taraf, ay.gecikmis)])
+              // tek taraflı çağrı aynı sınırlarla
+              const tek = await takvim(sor, taraf, ay.bas, ay.son)
+              expect([tek.ozet.gecikmis, tek.ozet.yakin_7, tek.ay_ozet.kalan, tek.ay_ozet.gecikmis], `${ay.bas} ${taraf}`).toEqual([
+                say(taraf, GECIKMIS),
+                say(taraf, OZET.yakin_7),
+                say(taraf, ay.kalan),
+                say(taraf, ay.gecikmis),
+              ])
+            }
+            // süzgeç düğmeleri
+            expect(topla(t.kategoriler.map((k) => k.gecikmis))).toBe(ikisi(GECIKMIS))
+            for (const taraf of TARAFLAR) expect(topla(t.kategoriler_tum.filter((k) => k.taraf === taraf).map((k) => k.gecikmis)), taraf).toBe(say(taraf, GECIKMIS))
+            // firma satırları: seçili aydan önceki ve sonraki gecikmiş uçları
+            for (const id of firmalar) {
+              const f = t.firmalar.find((x) => x.firm_id === id)!
+              expect(
+                [f.toplam_kalan, f.gecikmis, f.gecikmis_vadeli, f.gecikmis_pesin, f.once_gecikmis, f.sonra_gecikmis],
+                `${ay.bas} ${f.kod}`,
+              ).toEqual([
+                firmada(id, UZAKLIK),
+                firmada(id, GECIKMIS),
+                firmada(id, GECIKMIS, ['VADELI']),
+                firmada(id, GECIKMIS, ['PESIN']),
+                firmada(id, ay.once),
+                firmada(id, ay.sonra),
+              ])
+            }
+          }
+
+          // döküm: aynı günler; vade aralığının iki ucu da içeridedir
+          const d = await dokum(sor)
+          expect([d.toplam, d.adet]).toEqual([ikisi(GECIKMIS), 2 * GECIKMIS.length])
+          expect((await dokum(sor, { bas: gunEkle(BUGUN, -30), son: gunEkle(BUGUN, -14) })).toplam).toBe(ikisi([-30, -15, -14]))
+          expect((await dokum(sor, { bas: gunEkle(BUGUN, -1), son: gunEkle(BUGUN, 7) })).toplam).toBe(ikisi([-1]))
+          for (const dilim of DILIMLER) {
+            const a = yasAraligi(dilim, BUGUN)
+            expect((await dokum(sor, { bas: a.bas, son: a.son })).toplam, dilim).toBe(ikisi(OZET[dilim]))
+          }
+          // kalemler: aynı günler; aralığın iki ucu içeride
+          for (const firma of firmalar) {
+            const hepsi = await kalemler(sor, firma)
+            expect([hepsi.toplam.kalan, hepsi.toplam.gecikmis], firma).toEqual([firmada(firma, UZAKLIK), firmada(firma, GECIKMIS)])
+            expect((await kalemler(sor, firma, { yalnizGecikmis: true })).toplam.kalan, firma).toBe(firmada(firma, GECIKMIS))
+            const aralik = await kalemler(sor, firma, { bas: gunEkle(BUGUN, -1), son: gunEkle(BUGUN, 6) })
+            expect(aralik.toplam.kalan, firma).toBe(firmada(firma, [-1, 0, 6]))
+          }
+        },
+      )
+      expect(satirlar).toHaveLength(2 * UZAKLIK.length)
+    }, 60_000)
+
     it('fonksiyonlar v_installments_scope ile aynı satır kümesini okur', async () => {
       const r = await pool.query<{ adet: number; kalan: number; gecikmis: number; gecikmis_adet: number }>(
         `select count(*)::int as adet, sum(remaining_eur_cents)::bigint as kalan,
@@ -714,6 +987,20 @@ describe.skipIf(!SOCKET)('0006: rpc_takvim', () => {
       // süzgeç düğmelerindeki toplamlar da yalnız kendi firmalarıdır
       expect(topla(p.kategoriler_tum.map((x) => x.kalan))).toBe(p.ozet.toplam_kalan)
       expect(Math.max(...p.kategoriler_tum.map((x) => x.firma))).toBeLessThanOrEqual(10)
+      // seçili ayın taraf kırılımı (ay_taraflar) da yalnız kendi firmalarının o aydaki taksitleridir
+      const ayda = (await kaynak()).filter((r) => kendi.has(r.firm_id) && aralikta(r, bas, son))
+      for (const taraf of TARAFLAR) {
+        const s = ayda.filter((r) => r.side === taraf)
+        expect(s.length, taraf).toBeGreaterThan(0)
+        expect(p.ay_taraflar[taraf], taraf).toEqual({
+          borc: topla(s.map((r) => r.borc)),
+          odeme: topla(s.map((r) => r.borc - r.kalan)),
+          kalan: topla(s.map((r) => r.kalan)),
+          gecikmis: topla(s.map(gecikmisi)),
+        })
+        expect(p.ay_taraflar[taraf]!.borc, taraf).toBeLessThan(tum.ay_taraflar[taraf]!.borc)
+      }
+      for (const alan of AY_ALANLARI) expect(topla(TARAFLAR.map((x) => p.ay_taraflar[x]?.[alan] ?? 0)), alan).toBe(p.ay_ozet[alan])
 
       // gecikme dökümü
       const d = await dokum(KULLANICI.PAZ)
@@ -741,7 +1028,9 @@ describe.skipIf(!SOCKET)('0006: rpc_takvim', () => {
       expect((await kalemler(KULLANICI.YONETICI, baskasi)).toplam.kalan).toBe(yabanci.toplam_kalan)
 
       // pasif hesap hiçbir şey görmez
-      expect((await takvim(KULLANICI.PASIF, null, bas, son)).firmalar).toEqual([])
+      const pasif = await takvim(KULLANICI.PASIF, null, bas, son)
+      expect(pasif.firmalar).toEqual([])
+      expect(pasif.ay_taraflar).toEqual({})
       expect((await dokum(KULLANICI.PASIF)).toplam).toBe(0)
       expect((await kalemler(KULLANICI.PASIF, kendiFirma.firm_id)).firma).toBeNull()
     })
@@ -808,7 +1097,7 @@ describe.skipIf(!SOCKET)('0012 geri uyum: önceki uygulama sürümünün çağr�
 
   it('taraf verilen her çağrı 0012 öncesiyle aynı anahtarları aynı değerlerle verir; yalnız yeni anahtarlar eklenir', async () => {
     const cagrilar: Array<[string, Taraf, string, string, string[] | null]> = []
-    for (const uid of [KULLANICI.TAHSILAT, KULLANICI.PAZ]) {
+    for (const uid of [KULLANICI.TAHSILAT, KULLANICI.PAZ, KULLANICI.PASIF]) {
       for (const taraf of TARAFLAR) {
         for (const [bas, son] of AYLAR) {
           cagrilar.push([uid, taraf, bas, son, null])
@@ -816,33 +1105,64 @@ describe.skipIf(!SOCKET)('0012 geri uyum: önceki uygulama sürümünün çağr�
         }
       }
     }
-    const cagir = async ([uid, taraf, bas, son, kat]: (typeof cagrilar)[number]) =>
-      (await kullaniciOlarak<{ r: Record<string, unknown> }>(pool, uid, `select public.rpc_takvim($1, $2, $3, $4, $5) as r`, [taraf, bas, son, BUGUN, kat]))[0].r
+    interface Yanit {
+      r: Record<string, unknown>
+      /** yanıtın metni; göçten sonra: yeni anahtarlar çıkarılmış yanıtın metni */
+      metin: string
+    }
+    const cagir = async ([uid, taraf, bas, son, kat]: (typeof cagrilar)[number], metinSql: string) =>
+      (
+        await kullaniciOlarak<Yanit>(pool, uid, `select x.r, (${metinSql})::text as metin from (select public.rpc_takvim($1, $2, $3, $4, $5) as r) x`, [
+          taraf,
+          bas,
+          son,
+          BUGUN,
+          kat,
+        ])
+      )[0]
 
-    // 0011 durumunda: taraf zorunlu, yeni fonksiyonlar yok
-    await expect(kullaniciOlarak(pool, KULLANICI.TAHSILAT, `select public.rpc_takvim(null, '2026-06-01', '2026-06-30', '2026-06-15')`)).rejects.toThrow(
-      /geçersiz taraf/,
-    )
-    const once: Array<Record<string, unknown>> = []
-    for (const c of cagrilar) once.push(await cagir(c))
-    expect(Object.keys(once[0]).sort()).toEqual(['ay_ozet', 'aylar', 'firmalar', 'kategori_meta', 'kategoriler', 'ozet', 'run_id'])
-    expect((once[0].firmalar as unknown[]).length).toBeGreaterThan(0)
+    // 0011 durumunda: taraf zorunlu, yeni fonksiyonlar yok. Sayfa bu reddi "göç eksik" diye tanır
+    // (gocEksik.ts → eskiTakvimFonksiyonuMu): ileti eski fonksiyonun GERÇEK iletisiyle denenir
+    const redIletisi = (taraf: string) =>
+      kullaniciOlarak(pool, KULLANICI.TAHSILAT, `select public.rpc_takvim(${taraf}, '2026-06-01', '2026-06-30', '2026-06-15')`).then(
+        () => null,
+        (e: unknown) => e,
+      )
+    expect(eskiTakvimFonksiyonuMu(await redIletisi('null'))).toBe(true)
+    expect(eskiTakvimFonksiyonuMu(await redIletisi(`'SACMA'`))).toBe(false)
+    const once: Yanit[] = []
+    for (const c of cagrilar) once.push(await cagir(c, 'r'))
+    expect(Object.keys(once[0].r).sort()).toEqual(['ay_ozet', 'aylar', 'firmalar', 'kategori_meta', 'kategoriler', 'ozet', 'run_id'])
+    expect((once[0].r.firmalar as unknown[]).length).toBeGreaterThan(0)
+    // 0011 yanıtında yeni anahtar yoktur: çıkarma ifadesi onu olduğu gibi bırakır (ifadenin kendisi bir şey bozmuyor)
+    expect((await cagir(cagrilar[0], ESKI_YANIT_SQL)).metin).toBe(once[0].metin)
 
     await pool.query(gocSql('0012_borclar.sql'))
     await pool.query(gocSql('0012_borclar.sql')) // idempotent
+    // göçten sonra taraf verilmeyen çağrı yanıt verir; geçersiz tarafın reddi "göç eksik" sanılmaz
+    expect(await redIletisi('null')).toBeNull()
+    const gecersiz = await redIletisi(`'SACMA'`)
+    expect(String(gecersiz)).toMatch(/rpc_takvim: geçersiz taraf SACMA/)
+    expect(eskiTakvimFonksiyonuMu(gecersiz)).toBe(false)
 
     for (const [i, c] of cagrilar.entries()) {
-      const sonra = await cagir(c)
+      const yeni = await cagir(c, ESKI_YANIT_SQL)
+      const sonra = yeni.r
       const ad = c.slice(0, 4).join(' ')
-      // üst düzey: eski anahtarların hepsi yerinde; fazladan yalnız kategoriler_tum
-      expect(Object.keys(sonra).sort(), ad).toEqual(['ay_ozet', 'aylar', 'firmalar', 'kategori_meta', 'kategoriler', 'kategoriler_tum', 'ozet', 'run_id'])
-      for (const anahtar of ['run_id', 'ay_ozet', 'aylar', 'kategoriler', 'kategori_meta']) expect(sonra[anahtar], `${ad} ${anahtar}`).toEqual(once[i][anahtar])
+      // YALNIZ yeni anahtarlar çıkarılınca yanıtın METNİ 0012 öncesiyle harfi harfine aynıdır
+      // (anahtarlar, değerler, sayı biçimi, firma sırası)
+      expect(yeni.metin, ad).toBe(once[i].metin)
+      // üst düzey: eski anahtarların hepsi yerinde; fazladan yalnız kategoriler_tum ve ay_taraflar
+      expect(Object.keys(sonra).sort(), ad).toEqual(['ay_ozet', 'ay_taraflar', 'aylar', 'firmalar', 'kategori_meta', 'kategoriler', 'kategoriler_tum', 'ozet', 'run_id'])
+      for (const anahtar of ['run_id', 'ay_ozet', 'aylar', 'kategoriler', 'kategori_meta']) expect(sonra[anahtar], `${ad} ${anahtar}`).toEqual(once[i].r[anahtar])
+      // seçili ayın taraf kırılımı yalnız istenen taraftır
+      expect(Object.keys(sonra.ay_taraflar as object).every((t) => t === c[1])).toBe(true)
       // özet: eski anahtarlar aynı; fazladan yalnız taraflar
       const { taraflar, ...eskiOzet } = sonra.ozet as Record<string, unknown>
-      expect(eskiOzet, `${ad} ozet`).toEqual(once[i].ozet)
+      expect(eskiOzet, `${ad} ozet`).toEqual(once[i].r.ozet)
       expect(Object.keys(taraflar as object).every((t) => t === c[1])).toBe(true)
       // firma satırları: eski anahtarlar aynı sırada ve aynı değerlerle; fazladan yalnız altı yeni anahtar
-      const eskiFirmalar = once[i].firmalar as Array<Record<string, unknown>>
+      const eskiFirmalar = once[i].r.firmalar as Array<Record<string, unknown>>
       const yeniFirmalar = sonra.firmalar as Array<Record<string, unknown>>
       expect(yeniFirmalar.length, ad).toBe(eskiFirmalar.length)
       for (const [j, f] of yeniFirmalar.entries()) {

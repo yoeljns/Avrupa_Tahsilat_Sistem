@@ -1,5 +1,5 @@
 import FirmaTablosu from '@/components/firmalar/FirmaTablosu'
-import MigrationNeeded, { isMissingRelationError } from '@/components/MigrationNeeded'
+import MigrationNeeded, { gocEksikMi } from '@/components/MigrationNeeded'
 import { requireUser } from '@/lib/auth'
 import { firmaListesi, type FirmaListeSatiri } from '@/lib/queries'
 import { createServerSupabase } from '@/lib/supabase/server'
@@ -14,7 +14,7 @@ export default async function FirmalarPage() {
   try {
     firmalar = await firmaListesi(supabase)
   } catch (e) {
-    if (isMissingRelationError(e)) return <MigrationNeeded />
+    if (gocEksikMi('Firmalar', e)) return <MigrationNeeded />
     throw e
   }
 

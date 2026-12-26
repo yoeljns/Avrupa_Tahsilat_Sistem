@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import ClearReviewButton from '@/components/ClearReviewButton'
-import MigrationNeeded, { isMissingRelationError } from '@/components/MigrationNeeded'
+import MigrationNeeded, { gocEksikMi } from '@/components/MigrationNeeded'
 import OdemeTutarGirisi from '@/components/OdemeTutarGirisi'
 import ReviewClassifyTable, { type ReviewRow } from '@/components/ReviewClassifyTable'
 import { requireRole } from '@/lib/auth'
@@ -44,7 +44,7 @@ export default async function IncelemePage({ searchParams }: { searchParams: Pro
   try {
     veri = await incelemeVerisi(supabase)
   } catch (e) {
-    if (isMissingRelationError(e)) return <MigrationNeeded />
+    if (gocEksikMi('İnceleme', e)) return <MigrationNeeded />
     throw e
   }
 

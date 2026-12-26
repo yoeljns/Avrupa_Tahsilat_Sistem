@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { Check, Copy, KeyRound, Lock, Power, Search, ShieldCheck, UserPlus, X } from 'lucide-react'
 import Badge, { type BadgeTone } from '@/components/ui/Badge'
@@ -9,6 +8,7 @@ import Card, { CardTitle } from '@/components/ui/Card'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { useToast } from '@/components/ui/Toast'
+import { useYenile } from '@/lib/gezinme/yenile'
 import { postJson } from '@/lib/istek'
 
 // Kullanıcı yönetimi (yalnız yönetici). Rol değişikliği, pasifleştirme ve şifre
@@ -46,7 +46,7 @@ function basHarfler(u: UserRow): string {
 }
 
 export default function UserAdmin({ users, selfId, sahipMi }: { users: UserRow[]; selfId: string; sahipMi: boolean }) {
-  const router = useRouter()
+  const yenile = useYenile()
   const toast = useToast()
   const [email, setEmail] = useState('')
   const [fullName, setFullName] = useState('')
@@ -88,7 +88,7 @@ export default function UserAdmin({ users, selfId, sahipMi }: { users: UserRow[]
     setEmail('')
     setFullName('')
     toast('Kullanıcı oluşturuldu.')
-    router.refresh()
+    yenile()
   }
 
   async function onayla() {
@@ -112,7 +112,7 @@ export default function UserAdmin({ users, selfId, sahipMi }: { users: UserRow[]
     } else {
       toast(onay.tur === 'rol' ? `${u.email} artık ${ROL.get(onay.yeniRol)?.label}.` : u.isActive ? `${u.email} pasifleştirildi.` : `${u.email} aktifleştirildi.`)
     }
-    router.refresh()
+    yenile()
   }
 
   async function kopyala() {

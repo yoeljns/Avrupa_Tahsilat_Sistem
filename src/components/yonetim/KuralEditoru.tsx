@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUp, FlaskConical, Lock, Plus, Search, Trash2, TriangleAlert, Undo2 } from 'lucide-react'
 import KategoriRozeti from '@/components/KategoriRozeti'
@@ -21,6 +20,7 @@ import {
   type KuralSonucu,
 } from '@/lib/engine/kurallar'
 import { eur } from '@/lib/format'
+import { useYenile } from '@/lib/gezinme/yenile'
 import { postJson } from '@/lib/istek'
 import { SINIFSIZ_KOD, atanabilirKategoriler, kategoriEtiketi, type KategoriMeta } from '@/lib/kategoriMeta'
 import { kurallarAyni, kurallariNumarala, type BelgeKalibi } from '@/lib/kuralYardimcilari'
@@ -44,8 +44,8 @@ interface Onizleme {
 const TON: Record<GecisTonu, { ad: string; sinif: string; rozet: 'red' | 'green' | 'amber' | 'gray' }> = {
   kayip: { ad: 'Borç hesabından çıkar', sinif: 'bg-red-50/60', rozet: 'red' },
   kazanc: { ad: 'Borç hesabına girer', sinif: 'bg-emerald-50/60', rozet: 'green' },
-  taraf: { ad: 'Sayfa değiştirir (Peşin ↔ Konsinye)', sinif: 'bg-amber-50/60', rozet: 'amber' },
-  notr: { ad: 'Aynı sayfada kategori değişir', sinif: '', rozet: 'gray' },
+  taraf: { ad: 'Taraf değiştirir (Peşin ↔ Konsinye)', sinif: 'bg-amber-50/60', rozet: 'amber' },
+  notr: { ad: 'Borç tarafı değişmez', sinif: '', rozet: 'gray' },
 }
 
 let sayac = 0
@@ -73,7 +73,7 @@ export default function KuralEditoru({
   taninmayanAdet: number
   taninmayanTutar: number
 }) {
-  const router = useRouter()
+  const yenile = useYenile()
   const toast = useToast()
 
   const siraliDb = useMemo(() => kurallar.slice().sort((a, b) => a.sira - b.sira || (a.id ?? 0) - (b.id ?? 0)), [kurallar])
@@ -195,7 +195,7 @@ export default function KuralEditoru({
     }
     const n = r.data.ozet.etkinDegisen
     toast(n > 0 ? `Kurallar kaydedildi; ${n.toLocaleString('tr-TR')} irsaliyenin kategorisi güncellendi ve hesap yenilendi.` : 'Kurallar kaydedildi.')
-    router.refresh()
+    yenile()
   }
 
   const kayipVar = !!onizleme?.gecisler.some((g) => g.ton === 'kayip')

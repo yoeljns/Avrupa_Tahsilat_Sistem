@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { tarafKirilimi, tarafKirilimiMetni } from '@/lib/borclar/gecikmeDokumu'
+import { formatCents } from '@/lib/engine/money'
 import { pdfSinamasi } from '@/lib/export/belgeSinamasi'
 import { VARSAYILAN_KATEGORILER } from '@/lib/kategoriMeta'
 import { metinGenisligi } from '@/lib/pdf/olcu'
@@ -6,7 +8,7 @@ import { ICERIK_GENISLIGI } from '@/lib/pdf/parcalar'
 import { PDF_KARAKTERLERI, pdfUret } from '@/lib/pdf/pdf'
 import type { PanoOzeti, RaporVerisi, YonetimOzeti } from '@/lib/queries'
 import { aylariDerle, gunFarki, raporSecenegiOku, tahsilatDurumuKur, type RaporTuru } from '@/lib/rapor/tahsilatDurumu'
-import { tahsilatDurumuBelgesi, tahsilatDurumuDosyaAdi } from '@/lib/rapor/tahsilatDurumuPdf'
+import { gecikmisKutusuAltYazisi, tahsilatDurumuBelgesi, tahsilatDurumuDosyaAdi, vadeKutusuAltYazisi } from '@/lib/rapor/tahsilatDurumuPdf'
 
 // Tahsilat Durum Raporu: veri kurucu (saf) ve PDF belgesi.
 // Örnek: 3 firma (ERCAN × 2, sorumlusuz × 1), iki taraf, bugün = 11.11.2026.
@@ -70,9 +72,39 @@ describe('tahsilatDurumuKur: ana rakamlar', () => {
     expect(d.ozet).toMatchObject({ gecikmis: 185000, gecikmisPesin: 15000, gecikmisVadeli: 170000, gecikenFirma: 3 })
   })
 
-  it('7 / 30 gün: konsinye, bugün dahil (bugün+6 girer, +7 girmez; +29 girer, +30 girmez)', () => {
-    expect(d.ozet.gun7).toBe(300000)
-    expect(d.ozet.gun30).toBe(420000)
+  it('7 / 30 gün: iki taraf birlikte, bugün dahil (bugün ve bugün+6 girer, +7 girmez; +29 girer, +30 girmez); taraf payları ayrı', () => {
+    // Konsinye: 7 gün = 300000 (bugün+6) · 30 gün = 300000 + 50000 (bugün+7) + 70000 (bugün+29)
+    // Peşin: vadesi bugün olan 30000 iki pencereye de girer
+    expect(d.ozet).toMatchObject({ gun7: 330000, gun7Vadeli: 300000, gun7Pesin: 30000 })
+    expect(d.ozet).toMatchObject({ gun30: 450000, gun30Vadeli: 420000, gun30Pesin: 30000 })
+    // pencereler vadesi geçmişle kesişmez: gecikmiş + 30 gün + sonrası (bugün+30: 80000) = kalan
+    expect(d.ozet.gecikmis + d.ozet.gun30 + 80000).toBe(d.ozet.kalan)
+  })
+
+  it('7 / 30 gün: Peşin tarafında da aynı sınırlar; vadesi geçmiş ve kapanmış borç pencereye girmez', () => {
+    const hucre = (taraf: 'PESIN' | 'VADELI', vade: string, kalan: number): RaporVerisi['bakiye']['hucreler'][number] => [0, taraf, taraf === 'PESIN' ? 'PESIN' : 'KONSINYE', vade, 900000, kalan, 1, false]
+    const o = kur('', null, {
+      ...VERI,
+      bakiye: {
+        ...VERI.bakiye,
+        hucreler: [
+          hucre('PESIN', '2026-11-10', 1), // dün → gecikmiş
+          hucre('PESIN', '2026-11-11', 20), // bugün
+          hucre('PESIN', '2026-11-17', 300), // bugün + 6
+          hucre('PESIN', '2026-11-18', 4000), // bugün + 7
+          hucre('PESIN', '2026-12-10', 50000), // bugün + 29
+          hucre('PESIN', '2026-12-11', 600000), // bugün + 30
+          hucre('PESIN', '2026-11-12', 0), // kapanmış
+          hucre('VADELI', '2026-11-10', 7), // dün → gecikmiş
+          hucre('VADELI', '2026-11-11', 80), // bugün
+          hucre('VADELI', '2026-12-11', 9000), // bugün + 30
+        ],
+      },
+    }).ozet
+    expect(o).toMatchObject({ gun7: 400, gun7Pesin: 320, gun7Vadeli: 80 })
+    expect(o).toMatchObject({ gun30: 54400, gun30Pesin: 54320, gun30Vadeli: 80 })
+    expect(o).toMatchObject({ gecikmis: 8, gecikmisPesin: 1, gecikmisVadeli: 7 })
+    expect(o.kalan).toBe(8 + 54400 + 600000 + 9000)
   })
 
   it('yaşlandırma beş dilim; toplamı kalan borca eşit', () => {
@@ -197,11 +229,32 @@ describe('tahsilatDurumuKur: süzgeç ve uyarılar', () => {
     expect(s.ozet).toMatchObject({ firma: 1, borc: 150000, kalan: 50000, alacak: 12000 })
     expect(s.donem).toMatchObject({ ay: '2026-08', toplam: 60000 })
 
+    // 7 / 30 gün ve taraf payları da süzgece uyar: ERCAN'ın penceresinde yalnız Konsinye,
+    // sorumlusuz firmanınkinde yalnız Peşin (vadesi bugün) var; ikisinin toplamı genel rakam
+    expect(e.ozet).toMatchObject({ gun7: 300000, gun7Vadeli: 300000, gun7Pesin: 0, gun30: 420000, gun30Vadeli: 420000, gun30Pesin: 0 })
+    expect(s.ozet).toMatchObject({ gun7: 30000, gun7Vadeli: 0, gun7Pesin: 30000, gun30: 30000, gun30Vadeli: 0, gun30Pesin: 30000 })
+    expect(e.ozet).toMatchObject({ gecikmis: 165000, gecikmisVadeli: 150000, gecikmisPesin: 15000 })
+    expect(s.ozet).toMatchObject({ gecikmis: 20000, gecikmisVadeli: 20000, gecikmisPesin: 0 })
+    const genel = kur().ozet
+    for (const alan of ['gun7', 'gun7Vadeli', 'gun7Pesin', 'gun30', 'gun30Vadeli', 'gun30Pesin', 'gecikmis', 'gecikmisVadeli', 'gecikmisPesin'] as const) {
+      expect(e.ozet[alan] + s.ozet[alan], alan).toBe(genel[alan])
+    }
+
     // olmayan sorumlu → boş rapor (hata vermez)
     const yok = kur('YOK')
     expect(yok.ozet).toMatchObject({ firma: 0, borc: 0, kalan: 0, toplamTahsilat: 0 })
     expect(yok.aylar).toEqual([])
     expect(yok.donem).toMatchObject({ ay: '2026-11', toplam: 0 })
+  })
+
+  it('vadesi geçmiş ve 7 / 30 gün hücrelerden toplanır: Pano özetindeki (sorumluya göre süzülmeyen) rakamlar kullanılmaz', () => {
+    const pano: PanoOzeti = {
+      ...PANO,
+      vade: { gecikmis: 111, gun7: 222, gun30: 333 },
+      vade_tum: { gecikmis: 444, gun7: 555, gun30: 666, taraflar: { VADELI: { gecikmis: 111, gun7: 222, gun30: 333 }, PESIN: { gecikmis: 333, gun7: 333, gun30: 333 } } },
+    }
+    for (const sorumlu of ['', 'ERCAN', '-', 'YOK']) expect(kur(sorumlu, null, { ...VERI, pano }).ozet, sorumlu).toEqual(kur(sorumlu).ozet)
+    expect(kur('YOK', null, { ...VERI, pano }).ozet).toMatchObject({ gecikmis: 0, gun7: 0, gun7Vadeli: 0, gun7Pesin: 0, gun30: 0, gun30Vadeli: 0, gun30Pesin: 0 })
   })
 
   it('veri uyarıları yalnız yönetim verisi varken üretilir', () => {
@@ -409,6 +462,125 @@ describe('PDF belgesi', () => {
     expect(metinler.filter((m) => m.endsWith(' †')).length).toBe(15)
     expect(metinler.some((m) => m.startsWith('† Firmanın borca işlenmemiş fazla ödemesi'))).toBe(true)
     expect(metinler.some((m) => m.includes('(alacak '))).toBe(false)
+  })
+
+  // --- Gösterge kutuları: 7 / 30 gün içinde vadesi gelen (iki taraf birlikte + kırılım) ---
+  interface KutuMetni { text: string; fontSize: number; bold?: boolean; characterSpacing?: number }
+  interface KutuTablosu { table: { widths: string[]; body: Array<Array<{ stack?: KutuMetni[] }>> }; layout: { paddingLeft: () => number; paddingRight: () => number; vLineWidth: () => number } }
+  /** Belgedeki gösterge kutuları: [BAŞLIK, değer, alt yazı] metinleri ve kutunun metin genişliği (pt) */
+  const gostergeler = (icerik: unknown): Array<{ metinler: KutuMetni[]; genislik: number }> =>
+    (tablolar(icerik) as unknown as KutuTablosu[])
+      // gösterge tablosu: birden çok eşit ('*') sütun, kendi çizgi düzeni, hücrelerinde metin yığını
+      .filter((t) => typeof t.layout === 'object' && t.table.widths.length > 1 && t.table.widths.every((w) => w === '*') && t.table.body.every((satir) => satir.every((h) => !h.stack || typeof h.stack[0]?.text === 'string')))
+      .flatMap((t) => {
+        const n = t.table.widths.length
+        const genislik = (ICERIK_GENISLIGI - n * (t.layout.paddingLeft() + t.layout.paddingRight()) - (n + 1) * t.layout.vLineWidth()) / n
+        return t.table.body.flat().flatMap((h) => (h.stack ? [{ metinler: h.stack, genislik }] : []))
+      })
+  const kutu = (icerik: unknown, baslik: string): string[] => gostergeler(icerik).find((k) => k.metinler[0].text === baslik)?.metinler.map((m) => m.text) ?? []
+  const GUN7 = '7 GÜN İÇİNDE VADESİ GELEN'
+  const GUN30 = '30 GÜN İÇİNDE VADESİ GELEN'
+
+  it('7 / 30 gün kutuları iki tarafı birlikte sayar; altında "bugün dahil" ve Konsinye / Peşin kırılımı yazar', () => {
+    const kutusu = (sorumlu: string, baslik: string, tur: RaporTuru = 'kisa') => kutu(tahsilatDurumuBelgesi(tahsilatDurumuKur(VERI, BUGUN, { tur, sorumlu, ay: null }), tur, 'x').content, baslik)
+    for (const tur of ['kisa', 'ozet', 'ayrintili'] as RaporTuru[]) {
+      // iki tarafta da tutar: her taraf kendi satırında (komşu "Açık borç" kutusundaki gibi)
+      expect(kutusu('', GUN7, tur), tur).toEqual([GUN7, '3.300,00 €', 'bugün dahil\nkonsinye 3.000,00\npeşin 300,00'])
+      expect(kutusu('', GUN30, tur), tur).toEqual([GUN30, '4.500,00 €', 'bugün dahil\nkonsinye 4.200,00\npeşin 300,00'])
+      expect(kutusu('', 'AÇIK BORÇ', tur), tur).toEqual(['AÇIK BORÇ', '7.150,00 €', 'konsinye 6.700,00\npeşin 450,00'])
+    }
+    // tutarın tamamı tek tarafta: sorumlu süzgeci kutuya da uygulanır
+    expect(kutusu('ERCAN', GUN7)).toEqual([GUN7, '3.000,00 €', 'bugün dahil\ntamamı Konsinye'])
+    expect(kutusu('ERCAN', GUN30)).toEqual([GUN30, '4.200,00 €', 'bugün dahil\ntamamı Konsinye'])
+    expect(kutusu('-', GUN7)).toEqual([GUN7, '300,00 €', 'bugün dahil\ntamamı Peşin'])
+    expect(kutusu('-', GUN30)).toEqual([GUN30, '300,00 €', 'bugün dahil\ntamamı Peşin'])
+    // tutar yok: kırılım yazılmaz
+    expect(kutusu('YOK', GUN7)).toEqual([GUN7, '0,00 €', 'bugün dahil'])
+    expect(kutusu('YOK', GUN30)).toEqual([GUN30, '0,00 €', 'bugün dahil'])
+    // eski söz (yalnız Konsinye sayılırken) hiçbir türde kalmadı
+    for (const tur of ['kisa', 'ozet', 'ayrintili'] as RaporTuru[]) {
+      const metinler = duzMetinler(tahsilatDurumuBelgesi(tahsilatDurumuKur(VERI, BUGUN, { tur, sorumlu: '', ay: null }), tur, 'x').content)
+      expect(metinler.some((m) => m.includes('konsinye, bugün dahil')), tur).toBe(false)
+    }
+  })
+
+  it('"Vadesi geçmiş" kutusu: firma sayısı ve oranın altında Konsinye / Peşin kırılımı (Pano kartıyla aynı kural, aynı sözler)', () => {
+    const GECIKMIS = 'VADESİ GEÇMİŞ'
+    const kutusu = (sorumlu: string, tur: RaporTuru = 'kisa') => kutu(tahsilatDurumuBelgesi(tahsilatDurumuKur(VERI, BUGUN, { tur, sorumlu, ay: null }), tur, 'x').content, GECIKMIS)
+    // iki tarafta da gecikmiş: 1.850,00 = 1.700,00 Konsinye + 150,00 Peşin; açık borç 7.150,00 → %26
+    for (const tur of ['kisa', 'ozet', 'ayrintili'] as RaporTuru[]) {
+      expect(kutusu('', tur), tur).toEqual([GECIKMIS, '1.850,00 €', "3 firma\naçık borcun %26'i\nkonsinye 1.700,00\npeşin 150,00"])
+    }
+    // sorumlu süzgeci kırılıma da uygulanır: ERCAN 1.650,00 = 1.500,00 + 150,00 (açık borç 6.650,00 → %25)
+    expect(kutusu('ERCAN')).toEqual([GECIKMIS, '1.650,00 €', "2 firma\naçık borcun %25'i\nkonsinye 1.500,00\npeşin 150,00"])
+    // gecikmişin tamamı tek tarafta: sorumlusuz firmada 200,00 (açık borç 500,00 → %40), hepsi Konsinye
+    expect(kutusu('-')).toEqual([GECIKMIS, '200,00 €', "1 firma\naçık borcun %40'i\ntamamı Konsinye"])
+    // gecikmiş yok: kırılım yazılmaz
+    expect(kutusu('YOK')).toEqual([GECIKMIS, '0,00 €', "0 firma\naçık borcun —'i"])
+
+    // yardımcının kendisi: toplam satırları değişmez, kırılım satırları 7 / 30 gün kutusundakiyle aynı kuraldan gelir
+    const ozet = { gecikenFirma: 4, gecikmis: 180000, kalan: 720000 }
+    expect(gecikmisKutusuAltYazisi({ ...ozet, gecikmisVadeli: 150000, gecikmisPesin: 30000 })).toBe("4 firma\naçık borcun %25'i\nkonsinye 1.500,00\npeşin 300,00")
+    expect(gecikmisKutusuAltYazisi({ ...ozet, gecikmisVadeli: 0, gecikmisPesin: 180000 })).toBe("4 firma\naçık borcun %25'i\ntamamı Peşin")
+    expect(gecikmisKutusuAltYazisi({ gecikenFirma: 0, gecikmis: 0, kalan: 720000, gecikmisVadeli: 0, gecikmisPesin: 0 })).toBe("0 firma\naçık borcun %0'i")
+    for (const [vadeli, pesin] of [[150000, 30000], [0, 180000], [180000, 0], [0, 0]]) {
+      const satirlar = gecikmisKutusuAltYazisi({ gecikenFirma: 1, gecikmis: vadeli + pesin, kalan: 720000, gecikmisVadeli: vadeli, gecikmisPesin: pesin }).split('\n')
+      expect(satirlar.slice(2), `${vadeli} / ${pesin}`).toEqual(vadeKutusuAltYazisi(vadeli, pesin).split('\n').slice(1))
+      expect(satirlar.join('\n'), `${vadeli} / ${pesin}`).toMatch(PDF_KARAKTERLERI)
+    }
+  })
+
+  it('kutunun alt yazısı ortak kırılım yazısından türer: aynı kural ve aynı sözler; her taraf kendi satırında, satır başı küçük harf', () => {
+    expect(vadeKutusuAltYazisi(300000, 30000)).toBe('bugün dahil\nkonsinye 3.000,00\npeşin 300,00')
+    expect(vadeKutusuAltYazisi(420000, 0)).toBe('bugün dahil\ntamamı Konsinye')
+    expect(vadeKutusuAltYazisi(0, 30000)).toBe('bugün dahil\ntamamı Peşin')
+    expect(vadeKutusuAltYazisi(0, 0)).toBe('bugün dahil')
+    const kucuk = (s: string) => s.toLocaleLowerCase('tr-TR')
+    for (const [vadeli, pesin] of [[300000, 30000], [420000, 0], [0, 30000], [0, 0], [1, 1], [9_999_999_999_99, 1]]) {
+      const ad = `${vadeli} / ${pesin}`
+      // ekranlardaki satır (Pano, Firmalar, Borçlar): "Konsinye … · Peşin …" | "tamamı …" | boş
+      const ortak = tarafKirilimiMetni(tarafKirilimi(null, { vadeli, pesin }), formatCents)
+      const [ilk, ...kirilim] = vadeKutusuAltYazisi(vadeli, pesin).split('\n')
+      expect(ilk, ad).toBe('bugün dahil')
+      expect(kirilim.length, ad).toBe(vadeli > 0 && pesin > 0 ? 2 : vadeli > 0 || pesin > 0 ? 1 : 0)
+      // satırlar yeniden birleştirilince ortak yazının kendisidir (yalnız satır başı harfi küçülmüştür)
+      expect(kucuk(kirilim.join(' · ')), ad).toBe(kucuk(ortak))
+      for (const satir of kirilim) expect(satir.charAt(0), ad).toBe(kucuk(satir.charAt(0)))
+      expect(vadeKutusuAltYazisi(vadeli, pesin), ad).toMatch(PDF_KARAKTERLERI)
+    }
+  })
+
+  it('kutularda üç satırlık alt yazı (iki tarafta da tutar) ve çok büyük tutarlar: her satır kutuya sığar; kısa rapor yine tek sayfa', async () => {
+    const veri = uzunVeri((i) => (i % 2 ? 'MEHMET.YILMAZOGLU' : 'ERCAN'))
+    // her firmaya 7 gün içinde vadesi gelen Konsinye ve vadesi bugün olan Peşin borç: iki kutuda da iki taraf
+    veri.bakiye.hucreler.push(
+      ...veri.bakiye.firmalar.flatMap((_, i) => [
+        [i, 'VADELI', 'KONSINYE', '2026-11-15', 2_345_678_901, 2_345_678_901, 1, false],
+        [i, 'PESIN', 'PESIN', BUGUN, 1_234_567_890, 1_234_567_890, 1, false],
+      ] as RaporVerisi['bakiye']['hucreler']),
+    )
+    for (const tur of ['kisa', 'ozet', 'ayrintili'] as RaporTuru[]) {
+      const d = tahsilatDurumuKur(veri, BUGUN, { tur, sorumlu: '', ay: null })
+      const tanim = tahsilatDurumuBelgesi(d, tur, '11.11.2026 12:00')
+      // 7 gün: 60 × 23.456.789,01 (Konsinye, bugün+4) + 60 × 12.345.678,90 (Peşin, bugün)
+      expect(kutu(tanim.content, GUN7), tur).toEqual([GUN7, '2.148.148.074,60 €', 'bugün dahil\nkonsinye 1.407.407.340,60\npeşin 740.740.734,00'])
+      // 30 gün: ayrıca 60 × 3.000,00 (Konsinye, 05.12 = bugün+24)
+      expect(kutu(tanim.content, GUN30), tur).toEqual([GUN30, '2.148.328.074,60 €', 'bugün dahil\nkonsinye 1.407.587.340,60\npeşin 740.740.734,00'])
+      // "Vadesi geçmiş" kutusu en uzun alt yazıyı taşır (dört satır: firma, oran ve iki taraf); o da sığmalı
+      expect(kutu(tanim.content, 'VADESİ GEÇMİŞ')[2]?.split('\n').map((s) => s.split(' ')[0]), tur).toEqual(['60', 'açık', 'konsinye', 'peşin'])
+      const kutular = gostergeler(tanim.content)
+      expect(kutular.length, tur).toBeGreaterThanOrEqual(8)
+      for (const k of kutular) {
+        expect(k.genislik, tur).toBeGreaterThan(100)
+        for (const m of k.metinler) {
+          for (const satir of m.text.split('\n')) {
+            const g = metinGenisligi(satir, m.fontSize) * (m.bold ? 1.04 : 1) + (m.characterSpacing ?? 0) * satir.length
+            expect(g, `${tur}: "${satir}" (${Math.round(g)} > ${Math.round(k.genislik)} pt)`).toBeLessThanOrEqual(k.genislik)
+          }
+        }
+      }
+      if (tur === 'kisa') expect(sayfaSayisi(await pdfUret(tanim))).toBe(1)
+    }
   })
 
   it('öz-sınama (/api/saglik?belge=1): PDF üretilir, yalnız boyut ve süre döner', async () => {

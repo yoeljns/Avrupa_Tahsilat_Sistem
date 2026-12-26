@@ -145,6 +145,44 @@ from generate_series(1, 1200) g;
 `
 
 /**
+ * SENTETIK_VERI'de her firmanın tek tipi (dolayısıyla tek tarafı) vardır. Birleşik
+ * görünümü sınamak için ilk 30 firmaya KARŞI taraftan da irsaliye eklenir:
+ *   kendi tipi PEŞİN olana KONSİNYE; diğerlerine PEŞİN (takip dışı tipli firmalara
+ *   dönüşümlü KONSİNYE PEŞİN). Motor önce peşinleri kapattığı için büyük tutarlı
+ *   peşinler iki tarafta da kalan bırakır, küçükler kapanır (tek tarafı kapalı firma).
+ * SENTETIK_VERI'den SONRA, hesaptan (runRecompute) ÖNCE yüklenir.
+ */
+export const IKI_TARAFLI_VERI = `
+insert into public.invoices (fis_no, firm_id, invoice_date, turu_raw, belge_no_raw, odeme_plani_raw,
+                             amount_eur_cents, sale_type_auto, plan_parse_status, is_31_12, cancelled_at)
+select 'AVI2026' || lpad((900000 + g)::text, 9, '0'),
+       ('00000000-0000-0000-0000-' || lpad(to_hex((g % 30) + 1), 12, '0'))::uuid,
+       date '2026-01-05' + ((g * 11) % 290),
+       '(08) Toptan Satış İrsaliyesi', '', '',
+       case when (g % 30) % 3 = 0 then 4000000 + (abs(hashtext('k' || g)) % 5000000)
+            else 20000 + (abs(hashtext('k' || g)) % 900000) end,
+       case when g % 5 = 0 then 'KONSINYE'
+            when g % 5 = 4 and (g / 30) % 2 = 0 then 'KONSINYE_PESIN'
+            else 'PESIN' end,
+       'ok', false, null
+from generate_series(1, 240) g;
+
+insert into public.installments (invoice_id, firm_id, side, seq, due_date, amount_eur_cents, source, no_date_flag)
+select i.id, i.firm_id,
+       case when i.sale_type_auto = 'PESIN' then 'PESIN' else 'VADELI' end,
+       s,
+       case when i.sale_type_auto = 'PESIN' then i.invoice_date
+            else (date_trunc('month', i.invoice_date) + (s || ' month')::interval + interval '9 day')::date end,
+       case when s < k.n then i.amount_eur_cents / k.n
+            else i.amount_eur_cents - (i.amount_eur_cents / k.n) * (k.n - 1) end,
+       'auto_plan', false
+from public.invoices i
+cross join lateral (select case when i.sale_type_auto = 'PESIN' then 1 else 1 + (abs(hashtext(i.fis_no)) % 3) end as n) k
+cross join lateral generate_series(1, k.n) s
+where i.fis_no >= 'AVI2026000900000';
+`
+
+/**
  * SQL'i verilen kullanıcı olarak çalıştırır (RLS geçerli). uid = null → anonim.
  * Her çağrı kendi işleminde yürür ve geri alınır. `ekIddia`: oturum jetonuna
  * eklenecek iddialar (ör. { iat: 1766400000 }).
@@ -167,6 +205,30 @@ export async function kullaniciOlarak<T = Record<string, unknown>>(
     }
     const r = await c.query(sql, params)
     return r.rows as T[]
+  } finally {
+    await c.query('rollback').catch(() => undefined)
+    c.release()
+  }
+}
+
+/** Açık bir işlemin içinde sorgu çalıştıran işlev (bkz. geciciVeriyle) */
+export type Sorgu = <T = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<T[]>
+
+/**
+ * ELLE BOZULMUŞ VERİYLE sınama (ör. motorun hiç üretmediği eksi kalan): `hazirlik` veritabanı
+ * sahibi olarak çalışır (RLS yok), ardından `is` içindeki sorgular verilen kullanıcı olarak
+ * (RLS geçerli) AYNI işlemde yürür. Sonunda her şey geri alınır: veritabanı öteki testler için
+ * değişmeden kalır.
+ */
+export async function geciciVeriyle<T>(pool: Pool, uid: string, hazirlik: (yaz: Sorgu) => Promise<void>, is: (sor: Sorgu) => Promise<T>): Promise<T> {
+  const c = await pool.connect()
+  const sor: Sorgu = async (sql, params = []) => (await c.query(sql, params)).rows
+  try {
+    await c.query('begin')
+    await hazirlik(sor)
+    await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: uid, role: 'authenticated' })])
+    await c.query('set local role authenticated')
+    return await is(sor)
   } finally {
     await c.query('rollback').catch(() => undefined)
     c.release()

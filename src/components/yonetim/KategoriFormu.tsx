@@ -46,7 +46,6 @@ export default function KategoriFormu({
   const sinifsiz = kategori?.kod === SINIFSIZ_KOD
   const etkinKod = yeni ? (kodElle ? kod : kodOnerisi(ad)) : kategori.kod
   const hesapta = davranis !== 'YOK' && !sinifsiz
-  const sayfa = DAVRANISLAR[davranis].sayfa
 
   const adHatasi = ad.trim() === '' ? null : mevcut.some((k) => k.kod !== kategori?.kod && k.ad.toLocaleLowerCase('tr') === ad.trim().toLocaleLowerCase('tr')) ? 'Bu adla bir kategori zaten var.' : null
   const kodHatasi =
@@ -220,7 +219,7 @@ export default function KategoriFormu({
             <label className="flex items-start gap-3 rounded-lg p-2 hover:bg-slate-50">
               <input type="checkbox" checked={suzgec} onChange={(e) => setSuzgec(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300" />
               <span className="text-sm">
-                <span className="font-medium text-slate-800">{sayfa} üstünde süzgeç düğmesi</span>
+                <span className="font-medium text-slate-800">Borçlar’da ayrı süzgeç düğmesi</span>
                 <span className="block text-xs text-slate-500">Takvimde yalnız bu kategoriyi göstermek için ayrı düğme çıkar.</span>
               </span>
             </label>

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   ESKI_SUTUN_ANAHTARLARI,
   SUTUN_ANAHTARI,
@@ -10,24 +10,33 @@ import {
   type Arama,
 } from '@/lib/borclar/adres'
 import {
+  SUNUCUYA_ULASILAMADI,
+  SunucuHatasi,
   aralikKesisimi,
   ayinVadeAraligi,
   gecikmeDokumuKur,
   gecikmeGunu,
   gecikmeMetni,
+  istekHatasiIletisi,
   kalemDurumu,
   kalemToplami,
   kapsamSorgusu,
+  kirilimSatirlari,
+  tarafKirilimi,
+  tarafKirilimiMetni,
+  yanitOku,
   yasAraligi,
   type DokumKapsami,
   type GecikmeVerisi,
   type TaksitKalemi,
 } from '@/lib/borclar/gecikmeDokumu'
 import { kapsamOku } from '@/lib/borclar/istek'
+import { postJson } from '@/lib/istek'
 import { gunEkle, gunFarki } from '@/lib/takvim'
 
 // Borçlar sayfasının saf parçaları: adres ↔ süzgeç, eski adresler, sütun tercihi,
-// gecikme dökümü modeli ve uç girdisinin doğrulaması. (Veritabanı tarafı: takvim.int.test.ts)
+// gecikme dökümü modeli (satırdaki taraf yazısı, gecikme yazısı, istek hatasının iletisi)
+// ve uç girdisinin doğrulaması. (Veritabanı tarafı: takvim.int.test.ts)
 
 /** Uygulama içi adresin sorgusu → sayfanın aldığı searchParams biçimi */
 function aramaOf(adres: string): Arama {
@@ -281,6 +290,64 @@ describe('gecikme dökümü: ay → firma ağacı', () => {
     expect([d.vadeli, d.pesin]).toEqual([660_00, 115_00])
   })
 
+  it('satırdaki taraf yazısı: iki taraf birlikte açıldıysa her ay ve toplam satırında; tek taraflı satırda "tamamı …"', () => {
+    const d = gecikmeDokumuKur({
+      ...veri,
+      satirlar: [
+        [0, '2026-03', 'VADELI', 100_00, 1, '2026-03-05'],
+        [1, '2026-03', 'PESIN', 40_00, 1, '2026-03-20'],
+        [0, '2026-04', 'PESIN', 75_00, 1, '2026-04-11'],
+        [2, '2026-05', 'VADELI', 300_00, 3, '2026-05-05'],
+      ],
+    })
+    // süzgeç yok (iki taraf birlikte): hiçbir ay satırı tarafsız kalmaz
+    expect(d.aylar.map((a) => tarafKirilimi(null, a))).toEqual([
+      { tur: 'iki', vadeli: 100_00, pesin: 40_00 },
+      { tur: 'tek', taraf: 'PESIN', metin: 'tamamı Peşin' },
+      { tur: 'tek', taraf: 'VADELI', metin: 'tamamı Konsinye' },
+    ])
+    expect(tarafKirilimi(null, d)).toEqual({ tur: 'iki', vadeli: 400_00, pesin: 115_00 })
+    // gecikmişin tamamı tek taraftaysa toplam satırı da bunu söyler
+    const yalnizPesin = gecikmeDokumuKur({ ...veri, satirlar: [[0, '2026-04', 'PESIN', 75_00, 1, '2026-04-11']] })
+    expect(tarafKirilimi(null, yalnizPesin)).toEqual({ tur: 'tek', taraf: 'PESIN', metin: 'tamamı Peşin' })
+    expect(tarafKirilimi(null, yalnizPesin.aylar[0])).toEqual({ tur: 'tek', taraf: 'PESIN', metin: 'tamamı Peşin' })
+  })
+
+  it('satırdaki taraf yazısı: döküm tek tarafa bakıyorsa yazılmaz (taraf pencerenin başlığındadır)', () => {
+    expect(tarafKirilimi('PESIN', { vadeli: 0, pesin: 75_00 })).toBeNull()
+    expect(tarafKirilimi('VADELI', { vadeli: 100_00, pesin: 0 })).toBeNull()
+    expect(tarafKirilimi('VADELI', { vadeli: 100_00, pesin: 40_00 })).toBeNull()
+    // gecikmiş yoksa yazılacak taraf da yoktur
+    expect(tarafKirilimi(null, { vadeli: 0, pesin: 0 })).toBeNull()
+    expect(tarafKirilimi(null, gecikmeDokumuKur(veri, new Set()))).toBeNull()
+  })
+
+  it('taraf yazısının düz metni: Pano, Firmalar, firma kartı ve PDF aynı kuralı ve aynı sözü kullanır', () => {
+    const para = (k: number) => `${k / 100} €`
+    expect(tarafKirilimiMetni(tarafKirilimi(null, { vadeli: 100_00, pesin: 40_00 }), para)).toBe('Konsinye 100 € · Peşin 40 €')
+    expect(tarafKirilimiMetni(tarafKirilimi(null, { vadeli: 100_00, pesin: 0 }), para)).toBe('tamamı Konsinye')
+    expect(tarafKirilimiMetni(tarafKirilimi(null, { vadeli: 0, pesin: 40_00 }), para)).toBe('tamamı Peşin')
+    // yazılacak kırılım yoksa (tutar 0 ya da tek taraflı görünüm) boş metin
+    expect(tarafKirilimiMetni(tarafKirilimi(null, { vadeli: 0, pesin: 0 }), para)).toBe('')
+    expect(tarafKirilimiMetni(tarafKirilimi('VADELI', { vadeli: 100_00, pesin: 40_00 }), para)).toBe('')
+    expect(tarafKirilimiMetni(null, para)).toBe('')
+  })
+
+  it('taraf yazısının alt alta satırları (dar yerler: Firmalar hücresi, PDF kutusu): taraf başına bir satır, ayraç düşer, söz değişmez', () => {
+    const para = (k: number) => `${k / 100} €`
+    const satirlar = (vadeli: number, pesin: number) => kirilimSatirlari(tarafKirilimiMetni(tarafKirilimi(null, { vadeli, pesin }), para))
+    expect(satirlar(100_00, 40_00)).toEqual(['Konsinye 100 €', 'Peşin 40 €'])
+    expect(satirlar(100_00, 0)).toEqual(['tamamı Konsinye'])
+    expect(satirlar(0, 40_00)).toEqual(['tamamı Peşin'])
+    // kırılım yoksa satır da yoktur (boş bir satır çizilmez)
+    expect(satirlar(0, 0)).toEqual([])
+    expect(kirilimSatirlari('')).toEqual([])
+    // satırlar ayraçla birleştirilince ortak yazı aynen geri gelir
+    for (const [v, p] of [[100_00, 40_00], [100_00, 0], [0, 40_00]]) {
+      expect(satirlar(v, p).join(' · ')).toBe(tarafKirilimiMetni(tarafKirilimi(null, { vadeli: v, pesin: p }), para))
+    }
+  })
+
   it('tablodaki süzgeç (görünen firmalar) dökümde de geçerlidir', () => {
     const d = gecikmeDokumuKur(veri, new Set([F1]))
     expect(d.tutar).toBe(100_00 + 75_00 + 10_00)
@@ -348,6 +415,21 @@ describe('kalemler', () => {
     expect(gecikmeMetni(0)).toBe('')
   })
 
+  it('gecikme yazısı tek yerden: kısa "N gün", uzun "N gündür gecikmiş"; gecikme yoksa boş', () => {
+    expect(gecikmeMetni(1)).toBe('1 gün')
+    expect(gecikmeMetni(91, 'kisa')).toBe('91 gün')
+    expect(gecikmeMetni(1, 'uzun')).toBe('1 gündür gecikmiş')
+    expect(gecikmeMetni(91, 'uzun')).toBe('91 gündür gecikmiş')
+    for (const gun of [0, -3, Number.NaN]) {
+      expect(gecikmeMetni(gun)).toBe('')
+      expect(gecikmeMetni(gun, 'uzun')).toBe('')
+    }
+    // kalemin gecikme günüyle birlikte: dün vadeli kalem 1 gündür gecikmiş, bugün vadeli olan değil
+    expect(gecikmeMetni(gecikmeGunu(kalem({ vade: '2026-06-14' }), BUGUN), 'uzun')).toBe('1 gündür gecikmiş')
+    expect(gecikmeMetni(gecikmeGunu(kalem({ vade: BUGUN }), BUGUN), 'uzun')).toBe('')
+    expect(gecikmeMetni(gecikmeGunu(kalem({ vade: '2026-01-01', kalan: 0, odeme: 100_00 }), BUGUN))).toBe('')
+  })
+
   it('durum takvim hücreleriyle aynı sınırlarda: gecikti / 7 gün içinde / ileri / ödendi', () => {
     expect(kalemDurumu(kalem({ vade: '2026-06-14' }), BUGUN)).toBe('gecikti')
     expect(kalemDurumu(kalem({ vade: BUGUN }), BUGUN)).toBe('yakin')
@@ -368,5 +450,65 @@ describe('kalemler', () => {
     )
     expect(t).toEqual({ adet: 4, borc: 430_01, odeme: 150_01, kalan: 280_00, gecikmis: 200_00 })
     expect(kalemToplami([], BUGUN)).toEqual({ adet: 0, borc: 0, odeme: 0, kalan: 0, gecikmis: 0 })
+  })
+})
+
+describe('ayrıntı isteği başarısız olunca gösterilen ileti', () => {
+  const yanit = (govde: string, durum: number) => new Response(govde, { status: durum, headers: { 'Content-Type': 'application/json' } })
+  /** yanitOku'nun attığı hata (atmadıysa null) */
+  const hataOf = (y: Response): Promise<unknown> =>
+    yanitOku(y).then(
+      () => null,
+      (e: unknown) => e,
+    )
+
+  it('başarılı yanıtın verisi döner', async () => {
+    await expect(yanitOku<{ toplam: number }>(yanit('{"toplam":12345}', 200))).resolves.toEqual({ toplam: 12345 })
+  })
+
+  it('sunucunun kendi hata iletisi aynen gösterilir', async () => {
+    for (const [durum, ileti] of [
+      [401, 'Oturum gerekli. Lütfen yeniden giriş yapın.'],
+      [400, 'Geçersiz istek.'],
+      [500, 'Gecikme dökümü alınamadı. Lütfen tekrar deneyin.'],
+    ] as const) {
+      const hata = await hataOf(yanit(JSON.stringify({ error: ileti }), durum))
+      expect(hata).toBeInstanceOf(SunucuHatasi)
+      expect(istekHatasiIletisi(hata)).toBe(ileti)
+    }
+  })
+
+  it('sunucu ileti vermeden hata döndüyse genel ileti gösterilir', async () => {
+    for (const govde of ['{}', '{"error":""}', '{"error":{"kod":1}}', 'null', '<html>502 Bad Gateway</html>', '']) {
+      const hata = await hataOf(yanit(govde, 502))
+      expect(hata, govde).toBeInstanceOf(SunucuHatasi)
+      expect(istekHatasiIletisi(hata), govde).toBe('Veri alınamadı. Lütfen tekrar deneyin.')
+    }
+  })
+
+  it('sunucuya ulaşılamadıysa tarayıcının kendi (İngilizce) hata metni değil, ortak ileti gösterilir', async () => {
+    expect(SUNUCUYA_ULASILAMADI).toBe('Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.')
+    // fetch'in reddi: Chrome, Safari, Firefox
+    for (const metin of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.']) {
+      expect(istekHatasiIletisi(new TypeError(metin)), metin).toBe(SUNUCUYA_ULASILAMADI)
+    }
+    // 200 döndü ama gövde JSON değil (araya giren bir ağ sayfası): json() kendi hatasını atar
+    const bozuk = await hataOf(yanit('<html>Ağa bağlanın</html>', 200))
+    expect(bozuk).toBeInstanceOf(Error)
+    expect(bozuk).not.toBeInstanceOf(SunucuHatasi)
+    expect(istekHatasiIletisi(bozuk)).toBe(SUNUCUYA_ULASILAMADI)
+    // iletisi olan düz Error ve Error olmayan değerler de ekrana aynen yazılmaz
+    for (const d of [new Error('Unexpected token < in JSON'), new Error(''), { message: 'x' }, 'x', null, undefined]) {
+      expect(istekHatasiIletisi(d)).toBe(SUNUCUYA_ULASILAMADI)
+    }
+  })
+
+  it('ortak ileti, uygulamanın POST yardımcısının (lib/istek) aynı durumda verdiği cümledir', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+    try {
+      expect(await postJson('/api/ornek', {})).toEqual({ ok: false, error: SUNUCUYA_ULASILAMADI, status: 0 })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

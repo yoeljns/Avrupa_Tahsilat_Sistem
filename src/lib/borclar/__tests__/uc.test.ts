@@ -2,7 +2,8 @@
  * GET /api/borclar/gecikme ve GET /api/borclar/kalemler — istek üzerine okunan iki uç.
  * Kurallar: oturum şart; girdi doğrulanmadan veritabanına gidilmez; veri KULLANICININ
  * oturumuyla (RLS) okunur, servis anahtarıyla değil; yanıt önbelleğe alınmaz; iç hata
- * ayrıntısı kullanıcıya gitmez. (Veritabanı tarafı ve RLS: takvim.int.test.ts)
+ * ayrıntısı kullanıcıya gitmez, sunucu günlüğüne yazılır; "göç eksik" (503) yalnız fonksiyon
+ * gerçekten yokken denir. (Veritabanı tarafı ve RLS: takvim.int.test.ts)
  */
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -37,6 +38,9 @@ async function cagir(GET: (req: Request) => Promise<Response>, sorgu: string) {
   return { durum: yanit.status, govde: (await yanit.json()) as Record<string, unknown>, onbellek: yanit.headers.get('cache-control') }
 }
 
+/** Sunucu günlüğüne (console.error) yazılanlar: her çağrı tek satır */
+const gunluk = () => vi.mocked(console.error).mock.calls.map((c) => c.map(String).join(' '))
+
 beforeEach(() => {
   vi.resetAllMocks()
   sahte.istemciSayisi = 0
@@ -46,7 +50,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-describe.each(UCLAR)('borçlar ucu: $ad', ({ GET, fn, gecerli }) => {
+describe.each(UCLAR)('borçlar ucu: $ad', ({ ad, GET, fn, gecerli }) => {
   it('oturum yoksa 401; veritabanına hiç gidilmez', async () => {
     sahte.apiSession.mockResolvedValue(null)
     const y = await cagir(GET, gecerli)
@@ -91,20 +95,40 @@ describe.each(UCLAR)('borçlar ucu: $ad', ({ GET, fn, gecerli }) => {
     expect(sahte.rpc.mock.calls[0][0]).toBe(fn)
   })
 
-  it('göç uygulanmamışsa 503 ve açık kod (önizleme, 0012 canlıya uygulanmadan önce)', async () => {
+  it('göç uygulanmamışsa 503 ve açık kod (önizleme, 0012 canlıya uygulanmadan önce); asıl hata günlüğe yazılır', async () => {
     sahte.rpc.mockResolvedValue({ data: null, error: { message: `Could not find the function public.${fn} in the schema cache`, code: 'PGRST202' } })
     const y = await cagir(GET, gecerli)
     expect(y.durum).toBe(503)
     expect(y.govde.kod).toBe('goc_gerekli')
+    expect(JSON.stringify(y.govde)).not.toMatch(/schema cache|PGRST|rpc_/)
+    expect(gunluk()).toHaveLength(1)
+    expect(gunluk()[0]).toContain(`borclar/${ad}`)
+    expect(gunluk()[0]).toContain(`${fn}: Could not find the function public.${fn} in the schema cache (PGRST202)`)
   })
 
-  it('başka hata 500; iç ayrıntı kullanıcıya gitmez', async () => {
+  it('geçici PostgREST hatası (şema önbelleği yüklenemedi, PGRST002) göç eksik sayılmaz: 500 ve günlük', async () => {
+    sahte.rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'Could not query the database for the schema cache. Retrying.', code: 'PGRST002', details: null, hint: null },
+    })
+    const y = await cagir(GET, gecerli)
+    expect(y.durum).toBe(500)
+    expect(y.govde.kod).toBeUndefined()
+    expect(JSON.stringify(y.govde)).not.toMatch(/schema cache|PGRST|rpc_|güncellemesi/)
+    expect(gunluk()).toHaveLength(1)
+    expect(gunluk()[0]).toContain(`borclar/${ad}`)
+    expect(gunluk()[0]).toContain('(PGRST002)')
+  })
+
+  it('başka hata 500; iç ayrıntı kullanıcıya gitmez, günlüğe yazılır', async () => {
     sahte.rpc.mockResolvedValue({ data: null, error: { message: 'canceling statement due to statement timeout', code: '57014' } })
     const y = await cagir(GET, gecerli)
     expect(y.durum).toBe(500)
     expect(JSON.stringify(y.govde)).not.toContain('statement')
     expect(JSON.stringify(y.govde)).not.toContain('57014')
     expect(y.govde.kod).toBeUndefined()
+    expect(gunluk()).toHaveLength(1)
+    expect(gunluk()[0]).toContain('(57014)')
   })
 
   it('kaynak: servis anahtarlı istemciyi içe almaz', () => {

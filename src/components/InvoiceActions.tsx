@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Ban, Pencil, Plus, Undo2, X } from 'lucide-react'
 import Button from '@/components/ui/Button'
@@ -9,6 +8,7 @@ import Modal from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { tamYol } from '@/lib/adres'
 import { formatCents, parseEurToCents } from '@/lib/engine/money'
+import { useYenile } from '@/lib/gezinme/yenile'
 import { DAVRANISLAR, SINIFSIZ_KOD, atanabilirKategoriler, davranisOf, kategoriBul, type KategoriMeta } from '@/lib/kategoriMeta'
 import { esitBol, taksitOzeti } from '@/lib/taksit'
 
@@ -46,7 +46,7 @@ function trTarih(iso: string): string {
 }
 
 export default function InvoiceActions({ invoice, kategoriler }: InvoiceActionsProps) {
-  const router = useRouter()
+  const yenile = useYenile()
   const toast = useToast()
   const etkinPlan = invoice.planOverride ?? invoice.odemePlaniRaw
   const elleTaksit = invoice.installments.some((t) => t.source === 'manual')
@@ -152,7 +152,7 @@ export default function InvoiceActions({ invoice, kategoriler }: InvoiceActionsP
 
     close()
     toast(`${invoice.fisNo} kaydedildi; firma yeniden hesaplandı.`)
-    router.refresh()
+    yenile()
   }
 
   async function doCancel(undo: boolean) {
@@ -167,7 +167,7 @@ export default function InvoiceActions({ invoice, kategoriler }: InvoiceActionsP
     if (!ok) return
     close()
     toast(undo ? `${invoice.fisNo} iptali geri alındı.` : `${invoice.fisNo} iptal edildi.`)
-    router.refresh()
+    yenile()
   }
 
   function setDraft(i: number, field: keyof InstallmentDraft, value: string) {

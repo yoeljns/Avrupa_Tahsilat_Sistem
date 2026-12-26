@@ -1,12 +1,12 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { FlaskConical } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import Card, { CardTitle } from '@/components/ui/Card'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { tamYol } from '@/lib/adres'
+import { useYenile } from '@/lib/gezinme/yenile'
 
 // Yalnız TEST veritabanında (ve yalnız yöneticiye) gösterilir — bkz. yonetim/page.tsx.
 // Uç da aynı koşulları kendisi denetler (api/admin/tohum).
@@ -21,7 +21,7 @@ interface Sonuc {
 }
 
 export default function UydurmaVeriPaneli() {
-  const router = useRouter()
+  const yenile = useYenile()
   const [onayAcik, setOnayAcik] = useState(false)
   const [mesgul, setMesgul] = useState(false)
   const [hata, setHata] = useState<string | null>(null)
@@ -39,7 +39,7 @@ export default function UydurmaVeriPaneli() {
         return
       }
       setSonuc(body.sonuc as Sonuc)
-      router.refresh()
+      yenile()
     } catch {
       setHata('Sunucuya ulaşılamadı.')
     } finally {

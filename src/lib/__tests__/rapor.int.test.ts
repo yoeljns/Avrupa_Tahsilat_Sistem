@@ -3,8 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createPgShim } from '@/lib/import/__tests__/pgShim'
 import { pdfUret } from '@/lib/pdf/pdf'
-import { raporVerisi, type RaporVerisi } from '@/lib/queries'
-import { tahsilatDurumuKur, type RaporTuru } from '@/lib/rapor/tahsilatDurumu'
+import { raporVerisi, type PanoOzeti, type RaporVerisi } from '@/lib/queries'
+import { tahsilatDurumuKur, type RaporTuru, type TahsilatDurumu } from '@/lib/rapor/tahsilatDurumu'
 import { tahsilatDurumuBelgesi } from '@/lib/rapor/tahsilatDurumuPdf'
 import { runRecompute } from '@/lib/recompute'
 import { KULLANICI, SENTETIK_VERI, SOCKET, firmUuid, gocSql, kullaniciOlarak, testVeritabaniKur } from './testVeritabani'
@@ -15,20 +15,50 @@ import { KULLANICI, SENTETIK_VERI, SOCKET, firmUuid, gocSql, kullaniciOlarak, te
 //  1) Göç iki kez çalışır; tek imza; anonim çağıramaz.
 //  2) Σ tahsilat + Σ alacak = Pano'daki toplam tahsilat; hücre toplamları = Pano.
 //  3) Rapor kurucusunun ana rakamları Pano ile aynı (açık borç, gecikmiş, 7 / 30 gün, alacak).
-//  4) RLS: pazarlamacı yalnız kendi firmalarını alır; yönetim özeti ona null gelir.
-//  5) Tahsilat ayı Türkiye gününe göredir.
-//  6) Gerçek veriden üç PDF türü üretilir.
+//     Vadesi geçmiş ve 7 / 30 gün iki tarafı birlikte sayar: Pano'nun vade_tum anahtarıyla (0012)
+//     kuruşu kuruşuna, taraf taraf; Konsinye payı eski "vade" anahtarıyla aynı.
+//  4) Sorumluya göre süzülen raporun vade rakamları o sorumlunun kendi Panosuyla aynı.
+//  5) RLS: pazarlamacı yalnız kendi firmalarını alır; yönetim özeti ona null gelir.
+//  6) Tahsilat ayı Türkiye gününe göredir.
+//  7) Gerçek veriden üç PDF türü üretilir.
 
 const DB = 'tahsilat_rapor'
 const BUGUN = '2026-11-11'
+/**
+ * Vade pencerelerinin sınandığı günler. Sentetik veride Peşin vadeleri (irsaliye tarihi) 24.10.2026'da
+ * biter, Konsinye vadeleri ayın 5'idir: BUGUN'ün pencerelerine Peşin girmez, 7 gününe Konsinye de girmez.
+ * 30.08.2026'da iki taraf da iki pencerededir (Peşin 30.08 ve 04.09 — ikisi de pazarlamacının firması —,
+ * Konsinye 05.09); 03.06.2026 vadelerin ortasında bir gündür.
+ */
+const IKI_TARAFLI_GUN = '2026-08-30'
+const GUNLER = [BUGUN, IKI_TARAFLI_GUN, '2026-06-03']
 const { YONETICI, TAHSILAT, PAZ } = KULLANICI
+
+type Ozet = TahsilatDurumu['ozet']
+/** Modelin vade rakamları, Pano'nun pencere üçlüsü biçiminde */
+const ikiTaraf = (o: Ozet) => ({ gecikmis: o.gecikmis, gun7: o.gun7, gun30: o.gun30 })
+const konsinye = (o: Ozet) => ({ gecikmis: o.gecikmisVadeli, gun7: o.gun7Vadeli, gun30: o.gun30Vadeli })
+const pesin = (o: Ozet) => ({ gecikmis: o.gecikmisPesin, gun7: o.gun7Pesin, gun30: o.gun30Pesin })
+
+/** Modelin vade rakamları = Pano'nun vade pencereleri: iki taraf birlikte (vade_tum), taraf taraf ve eski "vade" */
+function vadeleriKarsilastir(o: Ozet, pano: PanoOzeti, ad: string): void {
+  // 0012 uygulanmış veritabanında yeni anahtar her zaman doludur
+  expect(pano.vade_tum, ad).toBeDefined()
+  expect(pano.vade, ad).not.toBeNull()
+  const tum = pano.vade_tum!
+  expect(ikiTaraf(o), `${ad}: iki taraf`).toEqual({ gecikmis: tum.gecikmis, gun7: tum.gun7, gun30: tum.gun30 })
+  expect(konsinye(o), `${ad}: Konsinye payı`).toEqual(tum.taraflar.VADELI)
+  expect(pesin(o), `${ad}: Peşin payı`).toEqual(tum.taraflar.PESIN)
+  // eski anahtar (yalnız Konsinye tarafı) yerinde ve modelin Konsinye payıyla aynı
+  expect(konsinye(o), `${ad}: eski "vade"`).toEqual(pano.vade)
+}
 
 describe.skipIf(!SOCKET)('0010: Tahsilat Durum Raporu verisi', () => {
   let pool: Pool
   let admin: SupabaseClient
 
   const tek = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await pool.query(sql, params)).rows[0] as T
-  const veriAl = async (uid: string) => (await kullaniciOlarak<{ v: RaporVerisi }>(pool, uid, 'select public.rpc_rapor_verisi($1::date) as v', [BUGUN]))[0].v
+  const veriAl = async (uid: string, bugun = BUGUN) => (await kullaniciOlarak<{ v: RaporVerisi }>(pool, uid, 'select public.rpc_rapor_verisi($1::date) as v', [bugun]))[0].v
 
   beforeAll(async () => {
     pool = await testVeritabaniKur(DB)
@@ -82,16 +112,17 @@ describe.skipIf(!SOCKET)('0010: Tahsilat Durum Raporu verisi', () => {
     const v = await raporVerisi(admin, BUGUN)
     const d = tahsilatDurumuKur(v, BUGUN, { tur: 'ozet', sorumlu: '', ay: null })
     const b = v.pano.bakiye!
-    const vade = v.pano.vade!
     expect(d.ozet.borc).toBe(b.toplam_borc)
     expect(d.ozet.toplamTahsilat).toBe(b.toplam_odenen)
     expect(d.ozet.alacak).toBe(b.alacak)
     expect(d.ozet.pesinKalan).toBe(b.pesin_acik)
     expect(d.ozet.vadeliKalan).toBe(b.vadeli_acik)
     expect(d.ozet.borcluFirma).toBe(b.borclu_firma)
-    expect(d.ozet.gecikmisVadeli).toBe(vade.gecikmis)
-    expect(d.ozet.gun7).toBe(vade.gun7)
-    expect(d.ozet.gun30).toBe(vade.gun30)
+    // vadesi geçmiş ve 7 / 30 gün: iki taraf birlikte (vade_tum), taraf payları ve eski "vade"
+    vadeleriKarsilastir(d.ozet, v.pano, BUGUN)
+    expect(d.ozet.gecikmis).toBe(v.pano.vade_tum!.gecikmis)
+    expect(d.ozet.gecikmisPesin).toBeGreaterThan(0)
+    expect(d.ozet.gecikmisVadeli).toBeGreaterThan(0)
     // kırılımlar toplamı verir
     expect(d.yaslandirma.reduce((t, y) => t + y.tutar, 0)).toBe(d.ozet.kalan)
     expect(d.kategoriler.reduce((t, k) => t + k.kalan, 0)).toBe(d.ozet.kalan)
@@ -110,6 +141,64 @@ describe.skipIf(!SOCKET)('0010: Tahsilat Durum Raporu verisi', () => {
        from public.v_installments_scope s join public.firms f on f.id = s.firm_id where f.pazarlamaci_email = 'paz@t.local'`,
     )
     expect(paz.ozet).toMatchObject({ borc: pb.borc, kalan: pb.kalan, firma: pb.firma })
+  })
+
+  it('vadesi geçmiş ve 7 / 30 gün iki tarafı birlikte sayar: Pano (vade_tum) ile kuruşu kuruşuna, taraf taraf; Konsinye payı eski "vade" ile aynı', async () => {
+    const ozetler: Ozet[] = []
+    for (const bugun of GUNLER) {
+      const v = await raporVerisi(admin, bugun)
+      const o = tahsilatDurumuKur(v, bugun, { tur: 'ozet', sorumlu: '', ay: null }).ozet
+      vadeleriKarsilastir(o, v.pano, bugun)
+      // toplamlar taraf paylarının toplamıdır
+      for (const x of ['gecikmis', 'gun7', 'gun30'] as const) expect(ikiTaraf(o)[x], `${bugun} ${x}`).toBe(konsinye(o)[x] + pesin(o)[x])
+      // kaynak taksitlerle de aynı (v_installments_scope: kapsamdaki bütün taksitler, iki taraf)
+      const db = await tek<{ gecikmis: number; gun7: number; gun30: number }>(
+        `select coalesce(sum(s.remaining_eur_cents) filter (where s.due_date < $1::date), 0)::bigint as gecikmis,
+                coalesce(sum(s.remaining_eur_cents) filter (where s.due_date between $1::date and $1::date + 6), 0)::bigint as gun7,
+                coalesce(sum(s.remaining_eur_cents) filter (where s.due_date between $1::date and $1::date + 29), 0)::bigint as gun30
+         from public.v_installments_scope s where s.remaining_eur_cents > 0`,
+        [bugun],
+      )
+      expect(ikiTaraf(o), `${bugun}: kaynak`).toEqual(db)
+      ozetler.push(o)
+    }
+    // Testler boşa dönmesin. BUGUN: pencerelerde Peşin yok (rakam eski Konsinye rakamına eşit kalır) …
+    expect(pesin(ozetler[0])).toMatchObject({ gun7: 0, gun30: 0 })
+    expect(konsinye(ozetler[0]).gun30).toBeGreaterThan(0)
+    // … iki taraflı günde iki tarafın da her pencerede tutarı var: yalnız Konsinye sayan hesap bu günde tutmaz
+    for (const pay of [konsinye(ozetler[1]), pesin(ozetler[1])]) {
+      expect(pay.gecikmis).toBeGreaterThan(0)
+      expect(pay.gun7).toBeGreaterThan(0)
+      expect(pay.gun30).toBeGreaterThanOrEqual(pay.gun7)
+    }
+    // Peşin'in 30 günlük penceresi 7 günlükten geniştir (09.09 … 24.09 vadeleri)
+    expect(ozetler[1].gun30Pesin).toBeGreaterThan(ozetler[1].gun7Pesin)
+    expect(ozetler[1].gun7).toBeGreaterThan(ozetler[1].gun7Vadeli)
+    expect(ozetler[1].gun30).toBeGreaterThan(ozetler[1].gun30Vadeli)
+  })
+
+  it('sorumluya göre süzülen raporun vade rakamları o sorumlunun kendi Panosuyla aynı (şirket geneliyle değil)', async () => {
+    for (const bugun of GUNLER) {
+      // yönetimin gördüğü veri (bütün firmalar) + sorumlu süzgeci
+      const v = await raporVerisi(admin, bugun)
+      const suzulmus = tahsilatDurumuKur(v, bugun, { tur: 'ozet', sorumlu: 'PAZ', ay: null }).ozet
+      // pazarlamacının kendi oturumu: RLS yalnız kendi firmalarını verir (Pano özeti dahil)
+      const kendi = await veriAl(PAZ, bugun)
+      vadeleriKarsilastir(suzulmus, kendi.pano, `PAZ süzgeci ${bugun}`)
+      // pazarlamacının kendi indirdiği rapor (süzgeçsiz) da aynı rakamları verir
+      const kendiRaporu = tahsilatDurumuKur(kendi, bugun, { tur: 'ozet', sorumlu: '', ay: null }).ozet
+      vadeleriKarsilastir(kendiRaporu, kendi.pano, `PAZ oturumu ${bugun}`)
+      expect(ikiTaraf(kendiRaporu), bugun).toEqual(ikiTaraf(suzulmus))
+      // süzülmüş rapor, verinin içindeki (süzülmemiş) Pano özetinden küçüktür: rakam oradan alınmıyor
+      expect(suzulmus.gecikmis, bugun).toBeLessThan(v.pano.vade_tum!.gecikmis)
+      expect(suzulmus.gun30, bugun).toBeLessThan(v.pano.vade_tum!.gun30)
+    }
+    // iki taraflı günde pazarlamacının firmalarında iki tarafın da 7 günlük penceresi dolu
+    const v = await raporVerisi(admin, IKI_TARAFLI_GUN)
+    const o = tahsilatDurumuKur(v, IKI_TARAFLI_GUN, { tur: 'ozet', sorumlu: 'PAZ', ay: null }).ozet
+    expect(o.gun7Pesin).toBeGreaterThan(0)
+    expect(o.gun7Vadeli).toBeGreaterThan(0)
+    expect(o.gun7).toBeLessThan(v.pano.vade_tum!.gun7)
   })
 
   it('RLS: pazarlamacı yalnız kendi firmalarını alır; yönetim özeti yalnız yönetime gelir', async () => {

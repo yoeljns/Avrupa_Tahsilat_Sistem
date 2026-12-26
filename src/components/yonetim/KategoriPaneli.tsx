@@ -1,7 +1,6 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowLeftRight, ArrowUp, Filter, LayoutGrid, ListChecks, Lock, Pencil, Plus, Power, Trash2, X } from 'lucide-react'
 import KategoriRozeti from '@/components/KategoriRozeti'
@@ -11,6 +10,7 @@ import Card from '@/components/ui/Card'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { eur } from '@/lib/format'
+import { useYenile } from '@/lib/gezinme/yenile'
 import { postJson } from '@/lib/istek'
 import { DAVRANISLAR, SINIFSIZ_KOD, davranisOf, type DavranisAnahtari } from '@/lib/kategoriMeta'
 import type { KategoriKullanimi } from '@/lib/queries'
@@ -29,7 +29,7 @@ export function nerede(k: Pick<KategoriKullanimi, 'kod' | 'taraf'>): string {
 const DAVRANIS_TONU: Record<DavranisAnahtari, 'indigo' | 'blue' | 'gray'> = { PESIN: 'indigo', VADELI: 'blue', YOK: 'gray' }
 
 export default function KategoriPaneli({ kategoriler, duzenleyebilir }: { kategoriler: KategoriKullanimi[]; duzenleyebilir: boolean }) {
-  const router = useRouter()
+  const yenile = useYenile()
   const toast = useToast()
 
   // Sıra: "Sınıflandırılmadı" her zaman en sonda ve yerinden oynamaz
@@ -71,7 +71,7 @@ export default function KategoriPaneli({ kategoriler, duzenleyebilir }: { katego
     setSiraKaydediliyor(false)
     if (!r.ok) return toast(r.error, 'hata')
     toast('Sıralama kaydedildi. Seçenekler ve süzgeçler bu sırayla gösterilir.')
-    router.refresh()
+    yenile()
   }
 
   async function aktiflik(k: KategoriKullanimi, aktif: boolean) {
@@ -81,7 +81,7 @@ export default function KategoriPaneli({ kategoriler, duzenleyebilir }: { katego
     setOnay(null)
     if (!r.ok) return toast(r.error, 'hata')
     toast(aktif ? `“${k.ad}” yeniden kullanıma açıldı.` : `“${k.ad}” pasifleştirildi.`)
-    router.refresh()
+    yenile()
   }
 
   async function sil(k: KategoriKullanimi) {
@@ -91,7 +91,7 @@ export default function KategoriPaneli({ kategoriler, duzenleyebilir }: { katego
     setOnay(null)
     if (!r.ok) return toast(r.error, 'hata')
     toast(`“${k.ad}” silindi.`)
-    router.refresh()
+    yenile()
   }
 
   return (
@@ -299,7 +299,7 @@ export default function KategoriPaneli({ kategoriler, duzenleyebilir }: { katego
             setForm(null)
             if (sonuc.yeni) setYeniOlusan({ kod: sonuc.kod, ad: sonuc.ad })
             toast(sonuc.yeni ? `“${sonuc.ad}” oluşturuldu.` : 'Değişiklikler kaydedildi.')
-            router.refresh()
+            yenile()
           }}
         />
       )}
@@ -311,7 +311,7 @@ export default function KategoriPaneli({ kategoriler, duzenleyebilir }: { katego
           onUygulandi={(mesaj) => {
             setDavranis(null)
             toast(mesaj)
-            router.refresh()
+            yenile()
           }}
         />
       )}

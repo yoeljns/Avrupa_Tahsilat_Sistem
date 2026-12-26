@@ -1,12 +1,12 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import Button from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
 import { useToast } from '@/components/ui/Toast'
 import { tamYol } from '@/lib/adres'
 import { formatCents } from '@/lib/engine/money'
+import { useYenile } from '@/lib/gezinme/yenile'
 import { oneriKurus } from '@/lib/odemeTutari'
 
 // EUR tutarı olmayan (ya da elle tutarı dosyayla çelişen) ödemeye EUR girişi.
@@ -25,7 +25,7 @@ export interface OdemeTutarGirisiProps {
 }
 
 export default function OdemeTutarGirisi({ id, islemKodu, durum, gelenTl, oneriKur, dosyadaki, elle }: OdemeTutarGirisiProps) {
-  const router = useRouter()
+  const yenile = useYenile()
   const toast = useToast()
   const [deger, setDeger] = useState('')
   const [mesgul, setMesgul] = useState(false)
@@ -43,7 +43,7 @@ export default function OdemeTutarGirisi({ id, islemKodu, durum, gelenTl, oneriK
       if (!res.ok) return toast(r.error ?? 'Kayıt yapılamadı.', 'hata')
       toast(basari)
       setDeger('')
-      router.refresh()
+      yenile()
     } catch {
       toast('Sunucuya ulaşılamadı; tutar kaydedilmedi. Bağlantınızı kontrol edip yeniden deneyin.', 'hata')
     } finally {

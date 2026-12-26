@@ -29,20 +29,38 @@ Boya/hırdavat toptan satışı için **alacak ve tahsilat takip sistemi**. Sat�
   adres çubuğunda durur (`/borclar?ay=2026-06&taraf=VADELI`). **Sade** görünümde (varsayılan) her
   hafta tek hücre: kalan tutar, **bugüne göre** renkli (vadesi geçti kırmızı · 7 gün içinde
   turuncu · ödendi yeşil). **Excel düzeni** görünümünde her vade için **BORÇ | ÖDEME | KALAN**
-  üçlüsü. Üstte özet kutuları ve **yaşlandırma** (vadesi gelmemiş · 1-30 · 31-60 · 61-90 · 90+ gün),
-  altlarında Konsinye / Peşin kırılımı. Firma arama, sorumlu / yalnız gecikmiş süzgeçleri,
-  sıralama, ay listesi, sabit başlık, yazdırma ve mobil görünüm. Eski `/konsinye` ve `/pesin`
-  adresleri (yer imleri) Borçlar'ı ilgili taraf seçili olarak açar.
+  üçlüsü. Üstte özet kutuları ve **yaşlandırma** (vadesi gelmemiş · 1-30 · 31-60 · 61-90 · 90+ gün).
+  Görünümde iki tarafın da borcu varken, rakamı sıfır olmayan **her** kutunun altında Konsinye ve
+  Peşin tutarı ayrı ayrı yazar (o rakamda payı olmayan taraf "0,00 €" yazılır); görünüm tek
+  tarafa indiğinde (taraf süzgeci ya da tek taraflı bir kategori) bu satır yazılmaz. Firma arama,
+  sorumlu / yalnız gecikmiş süzgeçleri, sıralama, ay listesi, sabit başlık, yazdırma ve mobil
+  görünüm. Eski `/konsinye` ve `/pesin` adresleri (yer imleri) Borçlar'ı ilgili taraf seçili
+  olarak açar.
 - **Kalemler ve gecikme dökümü:** bir haftaya tıklayınca o aralığın **kalemleri** açılır (fiş no,
   irsaliye tarihi, vade, kategori, borç, ödenen, kalan, gecikme günü). Sayfadaki her **gecikmiş**
   rakamı da tıklanır (satır, "Önceki / Sonraki aylar", alt toplam, özet ve yaşlandırma kutuları,
   süzgeç düğmeleri): gecikmiş borç **vade ayına göre** dökülür; ay açılınca firmalar (tutara göre),
-  firma açılınca kalemler gelir. Dökümün toplamı tıklanan rakama **kuruşu kuruşuna** eşittir;
-  sayfadaki süzgeçler (taraf, kategori, sorumlu, arama) dökümde de geçerlidir.
+  firma açılınca kalemler gelir. Aynı döküm **Pano**'daki "Vadesi Geçmiş" rakamından da açılır
+  (bütün firmalar, iki taraf birlikte). Döküm tıklanan rakamın kapsamıyla açılır ve toplamı o
+  rakama **kuruşu kuruşuna** eşittir: seçili süzgeç düğmesi (taraf ya da kategori) tablonun ve
+  kutuların rakamlarında geçerlidir; tablonun üstündeki arama, sorumlu, "Yalnız gecikmiş" ve
+  "Borcu bitenleri gizle" süzgeçleri yalnız tabloyu ve alt toplamı daraltır (alt toplamdan açılan
+  döküm de yalnız tablodaki firmaları sayar; kutular etkilenmez); bir süzgeç düğmesinin üzerindeki
+  rakam o düğmenin kendi kapsamını, "Gecikmiş" ve yaşlandırma kutularının altındaki "Konsinye …" /
+  "Peşin …" tutarları yalnız o tarafı açar. Döküm bir tarafla sınırlı değilse her ay satırında ve
+  toplam satırında Konsinye / Peşin kırılımı yazar (iki tutar ya da "tamamı Konsinye" / "tamamı
+  Peşin"); tek taraf için açıldıysa yazmaz, taraf pencere başlığının altındadır. Veri sayfa
+  açıldıktan sonra değiştiyse pencere iki rakamı yan yana yazar ("Tıklanan rakam …, güncel döküm
+  …") ve sayfanın yenilenmesini ister. **Firma kartında gör** bağlantısı firma kartını "Vade
+  Takvimi" bölümünde açar.
 - **Bakiye tablosu ve "Vadeli Bakiyeler" Excel'i:** **Borçlar → Bakiye tablosu** sekmesi, elle
   tutulan "Vadeli ve Peşin Borç Tablosu"nun karşılığıdır: satır = firma; her vade **ayı** için
   **VADELİ BORÇ · PEŞİN BORÇ (ayın başı) · PEŞİN BORÇ (ayın ortası) · ÖDEME · KALAN**
-  (VADELİ = Konsinye, PEŞİN = Konsinye Peşin). Aylar dönüşümlü turuncu / sarı; borcu tamamen
+  (VADELİ = Konsinye, PEŞİN = Konsinye Peşin). Sekme ve Excel dosyası **yalnız Konsinye tarafını**
+  kapsar: Peşin tarafındaki borç ikisinde de yoktur; sekmenin üstündeki "Gecikmiş (bugün
+  itibarıyla)" kutusu da yalnız Konsinye tarafını sayar (Pano, Firmalar ve Borçlar → Takvim iki
+  tarafı birlikte sayar; onların rakamı bu yüzden daha büyük olabilir).
+  Aylar dönüşümlü turuncu / sarı; borcu tamamen
   kapanmış geçmiş aylar **gizli** gelir ("Kapanan ayları göster"); camgöbeği sütun **bu aya kadar
   kalan** toplamdır; başlıktaki tarihten farklı vadeler hücre **notu** olur; tıklanan satır sarıya
   boyanır. **Excel'e aktar** aynı tabloyu — ekrandaki süzgeçlerle — renkleri, donmuş başlıkları,
@@ -55,7 +73,15 @@ Boya/hırdavat toptan satışı için **alacak ve tahsilat takip sistemi**. Sat�
   göre vade / tahsilat, dönem tahsilatı, veri uyarıları) ve **Ayrıntılı** (+ her sorumlu için firma
   firma liste, alacaklı firmalar). Sorumluya ve döneme göre süzülür. Her rol indirebilir;
   pazarlamacının raporu yalnız kendi firmalarını içerir. Rapordaki rakamlar Pano ve Excel ile aynı
-  kaynaktan gelir (*toplam tahsilat = borca işlenen ödeme + alacak*). Uzun firma unvanları PDF
+  kaynaktan gelir (*toplam tahsilat = borca işlenen ödeme + alacak*). Baştaki **Vadesi geçmiş**,
+  **7 gün içinde vadesi gelen** ve **30 gün içinde vadesi gelen** kutuları Konsinye ve Peşin borcu
+  **birlikte** sayar (sorumlu süzgeci yokken Pano kartlarıyla aynı rakamlar); kutunun altında iki
+  tarafın payı ayrı satırlarda yazar ("konsinye 1.234,00" / "peşin 56,00"; tutarın hepsi tek
+  taraftaysa "tamamı Konsinye" ya da "tamamı Peşin"). **Borç Raporu** Excel'inin "Bakiyeler ve
+  Alacaklar" sayfasında "Vadesi Geçmiş €" sütunu indirme gününe göredir (başlığında tarih yazar)
+  ve iki tarafı birlikte sayar; yanındaki "Vadesi Geçmiş Konsinye €" ve "Vadesi Geçmiş Peşin €"
+  sütunları bu tutarın iki tarafa dağılımıdır.
+  Uzun firma unvanları PDF
   tablolarında tek satıra kısaltılır ("… LİMİTED ŞİRKETİ" → "… LTD. ŞTİ.", sığmazsa "…"); firmayı
   kodu tanımlar, tam unvan uygulamadadır. Hiçbir firmaya sorumlu atanmamışsa "Sorumlu" sütunu ve
   sorumlu kırılımı çizilmez; aylık tabloda 12 aydan eski aylar tek satırda toplanır.
@@ -68,7 +94,24 @@ Boya/hırdavat toptan satışı için **alacak ve tahsilat takip sistemi**. Sat�
   `/` tuşu kutuya odaklanır. Pazarlamacı yalnız kendi firmalarını bulur. Kullanıcı menüsünde
   Hesabım ve Çıkış vardır.
 - **Firmalar listesi:** arama, durum süzgeci (borcu olan / vadesi geçmiş / alacaklı / temiz),
-  sorumlu süzgeci, sütun başlığına tıklayarak sıralama ve toplam satırı.
+  sorumlu süzgeci, sütun başlığına tıklayarak sıralama ve toplam satırı. **Vadesi geçmiş** ve
+  **İlk vade** sütunları Konsinye ve Peşin borcu **birlikte** sayar (durum süzgeci, sıralama ve
+  toplam satırı da aynı rakamı kullanır). Gecikmişin içinde Peşin payı varsa rakamın altında kırılım
+  yazar: taraf başına bir satır ("Konsinye 1.234,00 €", altında "Peşin 56,00 €") ya da tek satırda
+  "tamamı Peşin"; tamamı Konsinye ise satır yazılmaz, söz hücrenin ipucundadır ("tamamı Konsinye").
+  Toplam satırı kırılımı, gecikmiş varsa her zaman yazar.
+- **Pano'da vade kartları:** "Vadesi Geçmiş", "7 Gün İçinde Vadesi Gelen" ve "30 Gün İçinde Vadesi
+  Gelen" kartları Konsinye ve Peşin borcu **birlikte** sayar; rakamın altında kırılım yazar (iki
+  tarafta da tutar varsa "Konsinye … · Peşin …", tek taraftaysa "tamamı Konsinye" / "tamamı
+  Peşin", rakam sıfırsa hiç). Sıfırdan büyük "Vadesi Geçmiş" rakamı tıklanır ve gecikme dökümünü
+  açar. Aynı gün Pano'daki "Vadesi Geçmiş" = Borçlar'daki "Gecikmiş (bugün itibarıyla)" kutusu =
+  Firmalar listesinin toplam satırı (ikisinde de süzgeç yokken).
+- **Firma kartında vade özeti:** bakiye kartlarının altındaki şerit, açık taksiti olan firmada iki
+  tarafın **birlikte** vadesi geçmiş toplamını (kırılımıyla) ve ilk vadeyi gösterir — Firmalar
+  listesindeki sütunlarla aynı rakamlar. "Konsinye Açık Borç" kartında ve (Peşin tarafında açık
+  taksit varken) "Peşin Açık Borç" kartında o tarafın kendi satırı yazar: "Vadesi geçmiş: …",
+  açık taksit varsa ardından "· İlk vade: …". Rakamlar bugüne göre, firmanın taksitlerinden
+  hesaplanır.
 - **Pano'da veri tazeliği uyarısı:** son ödeme kaydı 7 günden eskiyse rakamların hangi tarihe
   kadar yüklenen dosyalara dayandığı yazar. **İçe Aktarım**'da yükleme sırası ipucu, aktarım
   sonrası "İncelemeye git" bağlantısı ve Türkçe yükleme özeti; **irsaliye penceresi**nde elle
@@ -180,15 +223,36 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
    **`0005_hiz_rls.sql`** → **`0006_takvim.sql`** → **`0007_kategoriler.sql`** →
    **`0008_duzeltmeler.sql`** → **`0009_bakiye_tablosu.sql`** → **`0010_rapor.sql`** →
    **`0011_guvenlik.sql`** → **`0012_borclar.sql`** (her birinin içeriğini yapıştırıp **Run**).
-3. Hepsinde "Success" görmelisiniz. (Dosyalar güvenlidir; yanlışlıkla ikinci kez çalıştırmak sorun çıkarmaz.)
+3. Hepsinde "Success" görmelisiniz. Verileriniz silinmez. **Eski bir dosyayı tek başına yeniden
+   çalıştırmayın:** her dosya, içindeki fonksiyonları o dosyadaki haliyle yeniden yazar; sonraki
+   dosyaların aynı fonksiyonlara getirdiği yenilikler kaybolur (ör. `0005`, `0006`, `0007` ya da
+   `0008` tek başına çalıştırılırsa `0012`'nin Pano, Firmalar ya da Borçlar'a eklediği rakamlar
+   gider). Böyle olduysa o dosyadan sonraki bütün dosyaları sırayla, **son dosyaya kadar**
+   yeniden çalıştırın: `0003` ve sonrası için bu güvenlidir. `0001` ve `0002`, sonraki dosyalar
+   uygulandıktan sonra yeniden çalıştırılırsa `cannot drop columns from view` hatası verir: zaten
+   uygulanmışlardır, hiçbir şey değişmez, sıradaki dosyayla devam edin. Kural: migration dosyaları
+   her zaman numara sırasıyla ve **en büyük numaralı dosyaya kadar** çalıştırılır.
 
 > **Sistemi daha önce kurduysanız (güncelleme):** yalnız henüz çalıştırmadığınız migration
-> dosyalarını sırayla çalıştırın, ardından uygulamada **Pano → Yeniden Hesapla**'ya basın.
-> Dosyaları yeniden yüklemeniz gerekmez. **Sıra önemlidir: önce migration, sonra yeni uygulama
-> sürümü.** Eski sürüm yeni şemayla çalışmaya devam eder; yeni sürüm ise eksik migration'la
-> çalışmaz (ör. `0011` uygulanmadan giriş "hizmete ulaşılamıyor" der — bilerek: deneme sayacı
-> çalışmıyorken giriş açık bırakılmaz; `0012` uygulanmadan Borçlar sayfası "veritabanı
-> güncellemesi gerekli" der).
+> dosyalarını sırayla, **son dosyaya kadar** çalıştırın, ardından uygulamada **Pano → Yeniden
+> Hesapla**'ya basın. Dosyaları yeniden yüklemeniz gerekmez. **Sıra önemlidir: önce migration,
+> sonra yeni uygulama sürümü.** Eski sürüm yeni şemayla çalışmaya devam eder; yeni sürüm ise
+> eksik migration'la tam çalışmaz (ör. `0011` uygulanmadan giriş "hizmete ulaşılamıyor" der —
+> bilerek: deneme sayacı çalışmıyorken giriş açık bırakılmaz).
+>
+> **`0012` uygulanmamış veritabanında yeni sürüm ne gösterir?** Çökmez; eksik olanı söyler:
+> - **Pano** açılır ama vade kartları yalnız Konsinye tarafını sayar ve bunu yazar: kartın başlığı
+>   "Vadesi Geçmiş (Konsinye)" olur, 7 ve 30 gün kartlarının altında "Konsinye · bugün dahil"
+>   yazar; kırılım satırı yoktur ve "Vadesi Geçmiş" rakamı tıklanmaz.
+> - **Firmalar** listesi açılır; vadesi geçmiş ve ilk vade yalnız Konsinye tarafına bakar ve onları
+>   anan her yazı bunu söyler: "Vadesi geçmiş (Konsinye)" ve "İlk vade (Konsinye)" başlıkları,
+>   üstteki "vadesi geçmiş (Konsinye)" düğmesi, durum süzgecindeki seçenek. Kırılım yazılmaz.
+> - **Borçlar** sayfası tablo yerine "Veritabanı güncellemesi gerekli" kartını gösterir.
+> - **Firma kartı** etkilenmez (vade özetini firmanın taksitlerinden kendisi hesaplar).
+>
+> `0012` uygulanınca sayfalar bir sonraki açılışta iki taraflı rakamları gösterir; uygulamayı
+> yeniden yayınlamak gerekmez (dosyanın sonundaki `notify pgrst` Supabase'in şema önbelleğini
+> yeniler).
 
 > **Gece otomatik hesap (0008):** `vercel.json`'daki `crons` kaydı her gece 00:00 UTC'de
 > (≈ 03:00 Türkiye) `/tahsilat/api/cron/gece-hesabi` ucunu çağırır; uç o gün henüz tam hesap
@@ -394,8 +458,9 @@ Zamanlanmış işler yalnız canlıda çalışır; test ortamında **Yeniden Hes
 | Pazarlamacı hiç firma göremiyor | Firmaların sorumlu e-postası ile kullanıcının giriş e-postası birebir aynı olmalı. **Yönetim → Bayiler ve Sorumlular**'da firmaları işaretleyip **Sorumlu ata** deyin (ya da bayi listesini güncelleyip yeniden yükleyin). |
 | Excel'de / tablolarda SORUMLU sütunu boş | Firmalara henüz sorumlu atanmamış. **Yönetim → Bayiler ve Sorumlular** → "Sorumlusu olmayanlar" süzgeci → işaretleyip atayın. |
 | "Excel'e aktar" ya da "PDF indir" hata veriyor | `https://www.dayson.tech/tahsilat/api/saglik?belge=1` açın: `belge.excel.ok` ve `belge.pdf.ok` **true** olmalı (sunucu örnek birer dosya üretip boyutlarını döndürür). "Veritabanı güncellemesi (0009 / 0010) uygulanmamış" iletisi geliyorsa 4. adımdaki ilgili dosyayı çalıştırın. |
+| Pano'da kart başlığı "Vadesi Geçmiş (Konsinye)", Firmalar'da sütun başlığı "Vadesi geçmiş (Konsinye)" yazıyor ya da Borçlar "Veritabanı güncellemesi gerekli" diyor | `0012_borclar.sql` henüz çalıştırılmamış ya da ondan sonra eski bir migration dosyası tek başına yeniden çalıştırılmış. 4. adımdaki dosyaları sırayla, **son dosyaya kadar** çalıştırın; sayfalar bir sonraki açılışta düzelir. |
 | Giriş "Çok fazla hatalı deneme yapıldı" diyor | Deneme sınırı doldu (bkz. **Güvenlik**). 15 dakika sonra kendiliğinden açılır; beklemeden açmak için Yönetici **Şifre sıfırla** ile yeni geçici şifre verir (sayaç da sıfırlanır). |
-| Giriş "Giriş hizmetine şu anda ulaşılamıyor" diyor | Veritabanına ya da kimlik hizmetine ulaşılamadı. Uygulama yeni güncellendiyse 4. adımdaki son migration'ın (`0011_guvenlik.sql`) çalıştırıldığını kontrol edin; `/api/saglik` `durum: ok` vermeli. |
+| Giriş "Giriş hizmetine şu anda ulaşılamıyor" diyor | Veritabanına ya da kimlik hizmetine ulaşılamadı. Uygulama yeni güncellendiyse 4. adımdaki migration'ların — giriş için özellikle `0011_guvenlik.sql` — son dosyaya kadar çalıştırıldığını kontrol edin; `/api/saglik` `durum: ok` vermeli. |
 | Giriş sayfasında "Oturumunuz sona erdi ya da hesabınız etkin değil" yazıyor | Şifreniz değişti / sıfırlandı, hesabınız pasifleştirildi ya da oturum süresi doldu. Yeniden giriş yapın; giremiyorsanız Yöneticiye başvurun. |
 | Giriş 10–15 saniye sürüyor ("Giriş doğrulanıyor" yazısı) | Hesabın şifresi az önce değiştirilmiş: sistem, eski şifreyle açılmış olabilecek oturumları ayıklamak için bekliyor (bkz. **Güvenlik**). Giriş kendiliğinden tamamlanır. |
 | Giriş sayfasında "diğer cihazlardaki oturumlarınızın hemen kapandığı doğrulanamadı" yazıyor | Çıkış sırasında veritabanına ulaşılamadı: o cihazdaki oturum kapandı, diğerleri en çok bir saat açık kalabilir. Yeniden giriş yapıp bir kez daha çıkış yapın; kuşku varsa Yönetici **Şifre sıfırla** kullansın. |
@@ -465,21 +530,166 @@ npm run build        # üretim derlemesi
   (`GET /api/borclar/kalemler`, `GET /api/borclar/gecikme` → `rpc_taksit_kalemleri`,
   `rpc_gecikme_dokumu`; kullanıcının oturumuyla, RLS altında). **Gecikmiş tanımı tektir:**
   `vade < bugün` ve `kalan > 0`; "bugün" sayfadan parametre olarak gider (rakam ile döküm aynı güne
-  bakar). Saf modüller: `src/lib/borclar/adres.ts` (adres ↔ süzgeç, eski adresler),
-  `gecikmeDokumu.ts` (ay → firma ağacı, kalem durumu), `istek.ts` (uç girdisi). Ekrana yeni bir
-  "gecikmiş" rakamı eklerseniz `takvim.int.test.ts` içindeki eşitlik testine de ekleyin: her rakam,
-  dökümün bir süzgeciyle kuruşu kuruşuna aynı olmalıdır.
+  bakar). Koşul `rpc_takvim`, `rpc_gecikme_dokumu` ve `rpc_taksit_kalemleri`'nde harfiyen aynı
+  yazılır; `rpc_pano_ozeti` (`vade_tum`) ve `rpc_firma_listesi` (`gecikmis_tum`) da aynı koşulu
+  kullanır. **Değişmez:** `installments.remaining_eur_cents` hiçbir zaman eksi değildir; bunu hesap
+  motoru sağlar (`src/lib/engine/reconcile.ts`), veritabanında CHECK yoktur. `kalan > 0` koşulu
+  sayesinde elle bozulmuş (eksi kalanlı) bir satır da gecikmiş rakamlarını dökümden ayırmaz; testler
+  bunu da sınar. Saf modüller: `src/lib/borclar/adres.ts` (adres ↔ süzgeç, eski adresler),
+  `gecikmeDokumu.ts` (ay → firma ağacı, kalem durumu, gecikme metni, istek hatası iletileri ve
+  **Konsinye / Peşin kırılımının tek kuralı ve sözü:** `tarafKirilimi` / `tarafKirilimiMetni`),
+  `istek.ts` (uç girdisi), `ekran.ts` (başlığın altındaki kapsam cümlesi `kapsamSozu`; kutuların
+  Konsinye / Peşin alt satırı `kutuKirilimi` — sayfadaki bütün kutular bu tek kuralı izler).
+  **Ekrana yeni bir "gecikmiş" rakamı eklerseniz eşitlik testine de ekleyin:** Borçlar sayfasındaki
+  rakam `takvim.int.test.ts` içindeki `gecikmisEsitlikleri` yardımcısına (süzgeç düğmesi rakamıysa
+  `dugmeEsitlikleri`), Pano ya da Firmalar listesindeki rakam `vadeTum.int.test.ts`'e. Her rakam,
+  dökümün (`rpc_gecikme_dokumu`) bir süzgeciyle kuruşu kuruşuna aynı olmalıdır. Dökümdeki "Firma
+  kartında gör" bağlantısı `/firmalar/<id>#taksitler` adresine gider; firma kartı akarak geldiği
+  için çatı o bölüme kendiliğinden kaydıramaz, kaydırmayı içerik gelince `BolumeKaydir`
+  (`src/components/firmalar/`) yapar (geri / ileri ile gelindiyse tarayıcının konumuna dokunmaz).
+- **"Vadesi geçmiş" iki tarafı birlikte sayar (0012).** Pano kartları, Firmalar listesi, firma
+  kartı, Tahsilat Durum Raporu ve Borç Raporu vadesi geçmişi — gösterdikleri yerde 7 / 30 gün
+  pencerelerini ve ilk vadeyi de — Konsinye + Peşin **birlikte** sayar; pencereler bugün dahildir
+  (7 gün = bugün … bugün+6, 30 gün = bugün … bugün+29). **Bilerek yalnız Konsinye kalan iki yer:**
+  Borçlar → Bakiye tablosu (`bakiyeVerisi(…, 'VADELI')`; üstündeki "Gecikmiş" kutusu dahil) ve
+  "Vadeli Bakiyeler" Excel'i.
+  - Göç yalnız **yeni anahtar** ekler; eski anahtarların anlamı ve değeri değişmez:
+    `rpc_pano_ozeti` → `vade_tum`; `rpc_firma_listesi` satırında `gecikmis_tum`, `gecikmis_pesin`,
+    `ilk_vade_tum`; `rpc_takvim` → `ozet.taraflar`, `ay_taraflar`, `kategoriler_tum` ve firma
+    satırında `once_gecikmis`, `sonra_gecikmis`, `kalan_vadeli`, `kalan_pesin`, `gecikmis_vadeli`,
+    `gecikmis_pesin`.
+  - Uygulama anahtarın **yokluğunu** `=== undefined` ile sınar (0 ve `null` geçerli değerdir) ve
+    anahtar yoksa eski, yalnız Konsinye rakamını **adını söyleyerek** gösterir ("Vadesi Geçmiş
+    (Konsinye)", "İlk vade (Konsinye)"). Kural: iki tarafı sayan bir başlık (düğme, süzgeç
+    seçeneği), yalnız Konsinye'yi sayan bir rakamın üstünde **asla** durmaz. Yeni bir isteğe bağlı
+    anahtar eklerseniz aynı yolu izleyin.
+  - Kararlar saf modüllerdedir, sayfalar yalnız çizer: `src/lib/pano/vadeKartlari.ts`
+    (`panoVadeKartlari`: başlık, rakam, alt satır, tıklanırlık), `src/lib/firmaListe.ts`
+    (`firmaGecikmisi`, `firmaIlkVadesi`, `firmaGecikmeHucresi`, `firmaToplamKirilimi`,
+    `kapsamliAd`), `src/lib/firma/vadeOzeti.ts` (`firmaVadeOzeti`, `firmaGecikmeKirilimi`,
+    `taksitDurumu`), `src/lib/rapor/tahsilatDurumuPdf.ts` (`kutuKirilimSatirlari`),
+    `src/lib/export/vadesiGecmis.ts` (Borç Raporu'nun "Bakiyeler ve Alacaklar" sayfası).
+  - Kırılım yazısını elle kurmayın: `tarafKirilimi` / `tarafKirilimiMetni` kullanın (iki tarafta da
+    tutar varsa "Konsinye … · Peşin …", yalnız birindeyse "tamamı Konsinye" / "tamamı Peşin",
+    tutar yoksa hiç). " · " ile ayrılmış satırı ekranda bölünmeden `ParcaliSatir`
+    (`src/components/pano/`) çizer. Tek satırın sığmadığı yerde (Firmalar tablosunun hücresi, PDF
+    kutuları) aynı yazı `kirilimSatirlari` ile taraf başına bir satıra bölünür: tek satırda yazılsa
+    Firmalar tablosu 1366 px ekrana sığmaz. Borçlar kutuları ayrı kuralı izler (`kutuKirilimi`:
+    yazılıyorsa iki taraf da yazılır, "tamamı …" denmez).
+  - Testler: `gecikmeKurali.test.ts` (gecikmişi hesaplayan bütün saf işlevler aynı taksitlerle aynı
+    sonucu verir; yeni bir hesap yazarsanız buraya ekleyin), `panoVadeKartlari.test.ts`, `firmaListe.test.ts`, `firmaVadeOzeti.test.ts`,
+    `borclarEkran.test.ts`, `tahsilatDurumu.test.ts`, `duzeltmeYardimcilari.test.ts`; veritabanıyla
+    `vadeTum.int.test.ts` (Pano = Borçlar özeti = döküm = Firmalar toplamı; eski bir göçü tek
+    başına yeniden çalıştırmanın yeni anahtarları sildiği; dosya başındaki geri alma adımları) ve
+    `rapor.int.test.ts`.
+- **Pencereler** (`src/components/ui/Modal.tsx`; onay pencereleri `ConfirmDialog`): pencere sayfanın
+  en üst katmanında, `document.body`'nin altında çizilir. Açan satırın yarı saydamlığını, üst
+  çubuğun altında kalmayı ve **yazı boyutunu** devralmaz: içeriğin yazı boyutunu pencerenin içinde
+  verin. Açılıştan sonraki ilk 400 ms'deki tıklar ve basılı tutulan Enter pencereye hiç ulaşmaz
+  (`src/lib/acilisKorumasi.ts`): pencereyi açan çift tıklama ya da Enter, içindeki düğmeyi
+  çalıştırmaz. Tarayıcı denemesi yazarken pencere açıldıktan sonra en az 450 ms bekleyin.
+- **Göç eksik tanısı** (`src/lib/gocEksik.ts`): "Veritabanı güncellemesi gerekli" kartını gösterirken
+  ya da bir uçtan `503` dönerken **`gocEksikMi(yer, e)` kullanın** (`yer` = sayfa / uç adı). Tanıyı
+  koyar **ve** asıl hatayı sunucu günlüğüne yazar (`<yer> (göç eksik):`); kart kullanıcıya nedeni
+  söylemediği için günlükte durmayan hata sonradan bulunamaz. Göç eksik değilse `false` döner ve
+  hiçbir şey yazmaz: o hata olağan yolundan gider (`throw` / `500`), yutmayın. Tanı
+  `isMissingRelationError`'dadır ve yalnız "nesne yok" hatalarını sayar: PostgREST'in `PGRST202` /
+  `PGRST205` kodları (tam eşleşme: hata nesnesinin `code` alanı ya da `src/lib/queries.ts`'in
+  iletinin **sonuna** eklediği kod — `rpc_x: … (PGRST202)`) ve "relation / function / column … does
+  not exist", "could not find the table / function", "could not find … in the schema cache"
+  iletileri. İletide "schema cache" sözünün geçmesi **yetmez**: PostgREST'in geçici `PGRST002`
+  hatası ve başka her sunucu hatası (zaman aşımı, yetki, ağ) göç eksik **değildir**.
+  `queries.ts`'teki ileti biçimini değiştirirseniz `gocEksik.test.ts` düşer. Uçlar tanıdan sonra
+  `503` ve `kod: "goc_gerekli"` döner (`/api/borclar/gecikme`, `/api/borclar/kalemler`).
+  `gocEksikMi` "fonksiyon var ama eski" durumunu da tanır (`eskiTakvimFonksiyonuMu`): 0012 öncesi
+  `rpc_takvim`, taraf verilmeyince `rpc_takvim: geçersiz taraf NULL` diye reddeder. Taraf
+  verildiğinde eski fonksiyon yanıt verir; Borçlar sayfası onu yanıtta `kategoriler_tum` anahtarının
+  yokluğundan tanır ve günlüğe yazar.
 - **Gezinme bekçisi** (`src/components/GezinmeBekcisi.tsx`, `src/lib/gezinme/durtme.ts`,
-  `src/instrumentation-client.ts`): Next 15.5'in içindeki React'te, ekranın eski haliyle beklediği
-  geçişlerde (süzgeç düğmesi, ay seçimi, aynı bölümdeki sekme, kayıt sonrası `router.refresh()`)
-  "veri geldi" haberinin ekran çizimi sırasında kaybolduğu bir yarış var: tıklama hiçbir şey
-  yapmamış gibi kalır, kullanıcı başka bir şeye dokununca tamamlanır. Bekçi, bir ağ isteği
-  bittiğinde ve bir gezinme başladığında zararsız bir güncelleme yaparak askıdaki geçişi yeniden
-  denetir (ayrıntı dosyanın başında). **Kaldırmayın.** Next / React yükseltmesinden sonra hâlâ
-  gerekli mi diye şöyle bakılır: kök yerleşimden (`src/app/layout.tsx`) `<GezinmeBekcisi />`
-  satırını çıkarın, `npm run build && npm start`, Borçlar'da sayfayı her seferinde yenileyip bir
-  kategori düğmesine 20 kez tıklayın. Adres ve tablo her seferinde değişiyorsa bekçi (üç dosya ve
-  `gezinme.test.ts`) silinebilir; bir kez bile değişmiyorsa kalır.
+  `src/lib/gezinme/yenile.ts`, `src/instrumentation-client.ts`): Next 15.5'in içindeki React'te,
+  ekranın eski haliyle beklediği geçişlerde (süzgeç düğmesi, ay seçimi, aynı bölümdeki sekme, kayıt
+  sonrası sayfa yenilemesi) "veri geldi" haberinin ekran çizimi sırasında kaybolduğu bir yarış var:
+  tıklama hiçbir şey yapmamış gibi kalır, kullanıcı başka bir şeye dokununca tamamlanır. Bekçi,
+  takılmanın doğabileceği anların ardından hiçbir şey çizmeyen boş bir güncelleme ("dürtme")
+  yaparak askıdaki geçişi yeniden denetir (ayrıntı `durtme.ts`'in başında). **Kaldırmayın.**
+  - **İki işaret.** (1) Pencere olayı `GEZINME_BASLADI`: bağlantı tıklaması, `router.push` /
+    `router.replace` ve tarayıcının geri / ileri düğmesi için Next'in `onRouterTransitionStart`
+    kancası gönderir (`src/instrumentation-client.ts`). Next bu kancayı sayfa yenilemesi için
+    **çağırmaz**; yenilemede olayı `useYenile()` gönderir. (2) Uygulamanın kendi kökünden bir
+    `fetch` isteği ya da betik dosyası tamamlandı (tarayıcının kaynak zamanlaması kayıtları).
+  - **Kural: bileşenlerde `router.refresh()` yazılmaz.** `const yenile = useYenile()`
+    (`src/lib/gezinme/yenile.ts`), sonra `yenile()`: önce bekçiye işaret verir, sonra sayfayı
+    yeniler. `gezinme.test.ts` `src/` altındaki bütün kaynakları (testler dışında) tarar;
+    `refresh` adlı üye `yenile.ts` dışında herhangi bir biçimde kullanılırsa test düşer
+    (`router.refresh()`, `router?.refresh()`, `router['refresh']()`, `onClick={router.refresh}`,
+    `const { refresh } = useRouter()`). Yönlendiriciyle ilgisi olmayan bir `refresh` üyesi
+    gerekirse testte açıkça, gerekçesiyle muaf tutulur.
+  - **Dürtme dizisi.** Her işaretten sonra `DURTME_GECIKMELERI_MS` anlarında dürtülür: 0, 60, 200,
+    500, 1200, 3000 ms (yeni işaret bekleyen dürtmeleri iptal eder; dizi baştan kurulur). **İlk
+    dürtme hemen yapılır; sonrakiler, gecikmeleri dolduktan sonra tarayıcı boş kaldığında**
+    yapılır (`requestIdleCallback`; tarayıcı hiç boş kalmazsa en geç `BOSTA_ZAMAN_ASIMI_MS` =
+    10.000 ms sonra). **Boşta bekleyen dürtmeler birikmez:** hepsi tek istekte birleşir, tarayıcı
+    boş kalınca bir kez dürtülür. `requestIdleCallback` olmayan tarayıcıda (Safari) bütün dürtmeler
+    düz zamanlayıcıyla, vaktinde yapılır: koruma aynıdır, aşağıdaki gecikme orada sürer.
+  - **Neden boşta.** Dürtme geçiş önceliğinde boş bir güncellemedir. Aynı ya da daha yüksek
+    öncelikte süren çizimi (tıklama, yazı girişi, süren bir geçiş) kesmez — istisnası: React geçiş
+    şeritlerini sırayla dağıtır, sıra başa döndüğünde süren bir geçiş çizimi bir kez baştan
+    başlar. Daha **düşük** öncelikli işi ise yarıda kesip baştan başlatabilir: "yükleniyor"
+    iskeletinin ardından sayfa içeriğinin çizimi, tam sayfa yüklemesinden sonra içeriğin
+    etkileşime açılması (hydration), çizimi bitmiş ama React'in 300 ms'lik gösterme beklemesinde
+    duran içerik. Bunlarda hiçbir şey takılmaz ve kaybolmaz; bedel yinelenen çizim ve yavaş
+    cihazda gecikmedir. Askıda kalmış geçişte tarayıcı zaten boştur: dürtme vaktinde gelir;
+    içerik çizilirken ise çizimin bitmesini bekler.
+  - **Ölçüm** (26.12.2026; yerel üretim derlemesi; 180 firmalık uydurma veri; başsız Chromium,
+    işlemci 4×, 6× ve 20× yavaşlatılmış; kol başına 14 deneme, kollar sırayla dönüşümlü; Pano →
+    Borçlar; sayfa verisine 300 ms yapay gecikme; tıklamadan tablonun görünmesine kadar geçen
+    süre, medyan):
+
+    | | düz zamanlayıcı (eski) | boşta dürtme (yeni) | bekçi kapalı |
+    |---|---|---|---|
+    | 4× yavaş | 724 ms | 689 ms | 678 ms |
+    | 6× yavaş | 996 ms | 851 ms | 858 ms |
+    | 20× yavaş | 2768 ms | 2746 ms | 2750 ms |
+
+    Bu ölçümde düz zamanlayıcıyla tablo, bekçisiz derlemeye göre 4×'te 46 ms (%7), 6×'da 138 ms
+    (%16) geç görünüyordu; boşta dürtmeyle fark gürültünün içindedir (4×: +11 ms, 6×: −7 ms). 20×'te
+    üç kol aynıdır. Yapay gecikme olmadan aynı üç kol: 4×: 477 / 453 / 470 ms; 6×: 827 / 654 / 624 ms.
+    Fark ölçümden ölçüme oynar (bir önceki turda 4×'te %21, 6×'da %12 çıkmıştı); kural değişmez:
+    düz zamanlayıcı yavaş cihazda geciktirir, boşta dürtme geciktirmez.
+  - **Çok uzun çizim denemesi.** Dürtmeler neden tek istekte birleşir ve üst sınır neden 10 sn:
+    uygulamanın sayfasıyla değil, Next'in kendi React'iyle kurulan ve çizimi kesintisiz 2,5 sn süren
+    yapay bir sayfayla, gerçek Chromium'da denendi. İçerik bekçisiz 2,83–2,86 sn'de, dürtmelerin
+    ayrı ayrı bekleyip 2 sn'de zorlandığı önceki sürümde 7,84–7,85 sn'de (çizim beş kez baştan
+    başladı), şimdiki sürümde 2,82–2,85 sn'de göründü.
+  - **Takılma denemesi** (aynı gün, aynı veri, boşta dürtmeli derleme): her deneme yeni bir
+    sekmede yapılır; sayfa tam yüklendikten 1,2 sn sonra bağlantıya tıklanır; adres 3 sn içinde
+    değişmezse "takıldı" sayılır. Beş senaryo (Borçlar → "Konsinye tarafı" süzgeci · Borçlar →
+    "Peşin tarafı" süzgeci · Borçlar → "Önceki ay" · Borçlar → "Bakiye tablosu" sekmesi · Pano →
+    Borçlar) × sayfa verisine üç yapay gecikme (0, 120, 400 ms) × 20 = **300 deneme, 0 takılma**.
+    Tek işaretle kontrol (yalnız gezinme işareti, sonra yalnız ağ işareti; 120 ms gecikme; her
+    biri iki senaryo × 12): **48 deneme, 0 takılma**. Aynı veriyle bekçi **kapalıyken** "Konsinye
+    tarafı" süzgeci senaryosunda **16 denemenin 14'ü takıldı** (Pano → Borçlar'da 16 denemenin
+    hiçbiri): deneme takılmayı üretebiliyor.
+  - **Bilinen sınır.** Tarayıcı kaynak zamanlaması kayıtlarını vermiyorsa (gizlilik ayarı
+    sıkılaştırılmış tarayıcılar) yalnız 1. işaret kalır; onun son dürtmesi başlangıçtan 3 sn
+    sonradır. Takılan geçişin yanıtı o 3 sn içinde tamamlandıysa sıradaki dürtme kurtarır (en çok
+    1,8 sn bekler); daha geç tamamlandıysa bekçi o geçişi kurtaramaz (eskisi gibi, kullanıcının
+    bir sonraki dokunuşuna kalır).
+  - **Ölçümler ne zaman yinelenir.** Diziyi ya da zaman aşımını değiştiren, **hem ölçümü hem
+    takılma denemesini** yineler; değerler ölçmeden değiştirilmez. Ölçüm ve deneme betikleri depoda
+    değildir: yöntem yukarıdaki gibidir (180 firma, depodaki 36 firmalık uydurma setin yerelde
+    çoğaltılmış halidir).
+  - **Ne zaman kaldırılır.** Next / React yükseltmesinden sonra hâlâ gerekli mi diye şöyle bakılır:
+    kök yerleşimden (`src/app/layout.tsx`) `<GezinmeBekcisi />` satırını çıkarın,
+    `npm run build && npm start`, Borçlar'da sayfayı her seferinde yenileyip bir kategori düğmesine
+    20 kez tıklayın. Deneme **gerçeğe yakın hacimde veri yüklüyken** yapılır (canlıya yakın bir
+    kopya ya da en az uydurma veri seti; bkz. Kurulum → Test ortamı): boş ya da birkaç satırlık
+    veritabanında sayfa az parçayla gelir, yarış seyrek kaybedilir ve deneme "bekçiye gerek yok"
+    diye yanıltır. Adres ve tablo her seferinde değişiyorsa bekçi silinebilir; bir kez bile
+    değişmiyorsa kalır. Silinecekler: `GezinmeBekcisi` bileşeni (kök yerleşimdeki satırıyla),
+    `src/instrumentation-client.ts`, `src/lib/gezinme/durtme.ts` ve `gezinme.test.ts`.
+    `yenile.ts` **kalır**: içinden yalnız olay satırı (ve `durtme` içe aktarması) çıkarılır,
+    yardımcıda `router.refresh()` kalır; bileşenler `useYenile()` kullanmayı sürdürür.
 - Para hesapları EUR **tam kuruş (cent) tamsayısıyla** yapılır; TL tutarlar bilgi amaçlıdır.
 - Mutabakat sürümlüdür: her hesap yeni `recon_run` altına yazılır, sonra işaretçi çevrilir —
   yarım sonuç asla görünmez. Motor deterministiktir (aynı veri → aynı tahsis).

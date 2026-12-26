@@ -15,7 +15,7 @@ import {
   Upload,
   Users,
 } from 'lucide-react'
-import MigrationNeeded, { isMissingRelationError } from '@/components/MigrationNeeded'
+import MigrationNeeded, { gocEksikMi } from '@/components/MigrationNeeded'
 import RecomputeButton from '@/components/RecomputeButton'
 import Badge from '@/components/ui/Badge'
 import { buttonClass } from '@/components/ui/Button'
@@ -137,7 +137,7 @@ export default async function YonetimGenelBakis() {
   try {
     ozet = await yonetimOzeti(supabase)
   } catch (e) {
-    if (isMissingRelationError(e)) return <MigrationNeeded />
+    if (gocEksikMi('Yönetim → Genel Bakış', e)) return <MigrationNeeded />
     throw e
   }
   if (!ozet) return <MigrationNeeded />

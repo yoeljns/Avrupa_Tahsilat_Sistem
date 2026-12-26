@@ -36,7 +36,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Sayfalar arası gidiş-gelişte istemci yönlendirici önbelleği. Next
   // varsayılanı 0'dır: aynı sayfaya dönmek bile TAM sunucu turu demektir.
-  // 30 sn'lik pencere, konsinye ↔ peşin gibi geçişleri anında yapar.
+  // 30 sn'lik pencere; Pano ↔ Borçlar, Borçlar'da Takvim ↔ Bakiye tablosu ya da
+  // Konsinye tarafı ↔ Peşin tarafı süzgeci gibi gidiş-gelişleri anında yapar.
   experimental: {
     staleTimes: { dynamic: 30, static: 180 },
   },
