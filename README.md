@@ -690,6 +690,63 @@ npm run build        # üretim derlemesi
     `src/instrumentation-client.ts`, `src/lib/gezinme/durtme.ts` ve `gezinme.test.ts`.
     `yenile.ts` **kalır**: içinden yalnız olay satırı (ve `durtme` içe aktarması) çıkarılır,
     yardımcıda `router.refresh()` kalır; bileşenler `useYenile()` kullanmayı sürdürür.
+- **Geç yanıt** (`src/lib/gezinme/gecYanit.ts`, `isSirasi.ts`, `catiSurumu.ts`; `next.config.ts`): bir
+  bağlantıya tıklanınca Next önce iskeleti gösterir, sayfanın verisini ayrıca ister. O veri, kullanıcı
+  başka yere geçtikten ya da sayfa yenilendikten **sonra** gelebilir; üst üste gelen işleri de Next bir
+  kuyrukta yürütür. Next 15.5.31 bu iki yerde hata yapıyor; iki küçük dosya önlerine geçer.
+  **Kaldırmayın.**
+  - **Dört belirtisi vardı.** (1) *Yanlış sayfa:* menüde ikinci tıklamadan, "Geri"den ya da Borçlar'da
+    ikinci süzgeçten sonra gelen yanıt, açık olan sayfanın yerine eskisini koyuyordu: adres
+    `/borclar`, ekranda Firmalar; ya da "Peşin tarafı" seçiliyken tabloda Konsinye rakamları.
+    (2) *Açılmayan sayfa:* yarıda bırakılan bir firma kartına 30 sn içinde dönülünce kart iskelette
+    kalıyor, sunucuya istek bile gitmiyordu. (3) *Donan ekran:* yavaş sayfa beklenirken üst üste iki
+    yere daha tıklanırsa, ya da aramadan bir firma seçilip vazgeçilirse ekran iskelette kalabiliyor,
+    yeni bir tıklamaya kadar düzelmiyordu. (4) *Eski rakam:* kayıttan hemen sonra başka sayfaya
+    geçilirse kayıt sonrası yenileme iptal oluyor, ilk sayfaya 30 sn içinde dönülünce kayıttan önceki
+    hali görünüyordu (sorumlu atanmış, listede "atanmadı"); kayıt sürerken açılan sayfada da kayıttan
+    önce okunmuş veri, yenisinin üstüne yazılabiliyordu.
+  - **Ne yaparlar.** `gecYanit.ts`: yanıt açık olan sayfa için istendiyse ve sayfada ondan sonra
+    istenmiş veri yoksa iş olduğu gibi Next'in kendi koduna bırakılır; yoksa yanıt **atılır**: ekran,
+    adres ve geçmiş değişmez. Terk edilen sayfaya dönülürse verisi yeniden istenir. `isSirasi.ts`: yeni
+    tıklama süren işi iptal edince kuyruğun sonunu gösteren kaydı düzeltir (ardından gelen yanıt
+    kaybolmaz), önüne geçilen işlerin sonucunu ekrana ayrıca verir, iptal edilen yenilemeyi yeni sayfa
+    göründükten sonra yeniden yaptırır. İşlerin sırasına ve içeriğine karışmaz.
+  - **Atılan yanıtı "dönülürse hazır olsun" diye belleğe koymayın.** Denendi: sayfanın bellekteki yeri
+    bu arada silinmişse (firma kartına tıkla → hemen Geri → süzgeç → Pano) Next veriyi bir üst bölüme
+    yazdı, Pano'nun yerinde firma kartı durdu.
+  - **Nasıl takılır.** Next'in dosyalarına dokunulmaz: `next.config.ts` tarayıcı paketi derlenirken iki
+    modülün yerine bu dosyaları koyar (`YERINE_KONANLAR`); dosyalar da Next'inkini çağırır. Yalnız
+    denendikleri sürümde takılırlar (`GEC_YANIT_NEXT_SURUMU`): kurulu Next başka bir sürümse
+    yerleştirme **yapılmaz**, derleme günlüğüne `UYARI: gecYanit.ts …` yazılır, gezinme Next'in kendi
+    koduyla (eski kusurlarıyla) çalışır. `npm run dev` (Turbopack) da takmaz; Next geliştirmede
+    sayfaları önden yüklemez.
+  - **Ölçüm** (26.12.2026; yerel üretim derlemesi, uydurma veri, başsız Chromium). İlk dört satırda ilk
+    sayfanın yanıtı 1,5 sn, ikincininki 0,2 sn; sonraki üçte araya giren isteklerin yanıtı 1–4 sn
+    geciktirildi. Son satırda her tur 5–9 rastgele harekettir (menü, firma kartı, süzgeç, Geri, İleri,
+    yenileme; 0–1,3 sn arayla), yanıtlar 0,05–2,8 sn geciktirildi; her turun sonunda adres, ekrandaki
+    sayfa ve seçili süzgeç karşılaştırıldı:
+
+    | deneme | düzeltmesiz | düzeltmeli |
+    |---|---|---|
+    | menüde art arda iki tıklama: yanlış sayfa | 24 denemede 24 | 24 denemede 0 |
+    | menü, hemen ardından "Geri": yanlış sayfa | 24 denemede 24 | 24 denemede 0 |
+    | Borçlar'da art arda iki süzgeç: yanlış tablo | 6 denemede 6 | 6 denemede 0 |
+    | yarıda bırakılan firma kartına dönüş: açılmıyor | 4 denemede 4 | 4 denemede 0 |
+    | aramadan firma seçip vazgeçme: ekran donuyor | 6 denemede 6 | 6 denemede 0 |
+    | sorumlu ata → hemen başka sayfa → dön: eski liste | 6 denemede 6 | 6 denemede 0 |
+    | sorumlu atanırken Firmalar'ı aç: eski liste | 6 denemede 6 | 6 denemede 0 |
+    | rastgele gezinme: yanlış sayfa ya da donan ekran | 92 turda 27 | 294 turda 0 |
+
+  - **Bunun yerine her sayfaya ayrı `loading.tsx` koymayın:** Next o zaman geç yanıtı atar ama
+    sayfayı "verisi istendi" diye bırakır; ikinci belirti (ayrı `loading.tsx`'i olan firma kartında
+    görülen) bütün sayfalara yayılırdı.
+  - **Next yükseltilince** `gecYanit.test.ts` iki yerden konuşur. *Sürüm testi* her yükseltmede düşer.
+    Adı *"Next'in kendi …"* diye başlayan testler ise Next o hatayı düzelttiyse düşer: *indirgeyicisi*
+    testlerinin hepsi düşerse `gecYanit.ts`, *kuyruğu* testlerinin hepsi düşerse `isSirasi.ts` silinir
+    (`YERINE_KONANLAR`'daki satırı ve testleriyle); ikisi de silindiyse `catiSurumu.ts` ve
+    `next.config.ts`'teki yerleştirme de gider. Düşmeyen test varsa o düzeltme gereklidir:
+    `GEC_YANIT_NEXT_SURUMU` yeni sürüme çekilir, `npx next build` ile yukarıdaki denemeler (sayfa verisi
+    istekleri, `_rsc=`, geciktirilerek) yinelenir.
 - Para hesapları EUR **tam kuruş (cent) tamsayısıyla** yapılır; TL tutarlar bilgi amaçlıdır.
 - Mutabakat sürümlüdür: her hesap yeni `recon_run` altına yazılır, sonra işaretçi çevrilir —
   yarım sonuç asla görünmez. Motor deterministiktir (aynı veri → aynı tahsis).

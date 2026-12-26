@@ -1,5 +1,8 @@
+import { join } from "node:path";
 import type { NextConfig } from "next";
+import nextPaketi from "next/package.json";
 import { CANLI_KOK, ESKI_ALAN, TEMEL_YOL } from "./src/lib/adres";
+import { GEC_YANIT_NEXT_SURUMU, YERINE_KONANLAR } from "./src/lib/gezinme/catiSurumu";
 
 // Uygulamanın eski adresi, desen olarak (noktalar kaçışlı). Öneksiz bir adres yalnız
 // BURADA bu uygulamanın eski bir adresidir (yer imi). Yeni alan adında öneksiz yollar
@@ -64,8 +67,23 @@ const nextConfig: NextConfig = {
   // exceljs'in zip kütüphanesi (yalnız Excel OKUMA yolunda kullanılır) isteğe bağlı
   // bir bulut depolama paketini tembelce yükler. Uygulama Excel'i yalnız YAZAR; o
   // yol hiç çalışmaz ve paket kurulu değildir. Derleyiciye yerine boş modül gösterilir.
-  webpack: (config) => {
+  webpack: (config, { isServer, webpack }) => {
     config.resolve.alias = { ...config.resolve.alias, "@aws-sdk/client-s3": false };
+    // Terk edilen sayfanın geç gelen yanıtı ekranı değiştirmesin, dondurmasın: Next'in o iki
+    // adımının önüne src/lib/gezinme/{gecYanit,isSirasi}.ts konur. Yalnız denendikleri Next sürümünde.
+    if (!isServer) {
+      if (nextPaketi.version === GEC_YANIT_NEXT_SURUMU) {
+        for (const { istek, modul } of YERINE_KONANLAR) {
+          config.plugins.push(
+            new webpack.NormalModuleReplacementPlugin(istek, (kaynak: { request: string }) => {
+              kaynak.request = join(config.context, modul);
+            }),
+          );
+        }
+      } else {
+        console.warn(`UYARI: gecYanit.ts ve isSirasi.ts Next ${GEC_YANIT_NEXT_SURUMU} içindir, kurulu olan ${nextPaketi.version}; takılmadı (README → "Geç yanıt").`);
+      }
+    }
     return config;
   },
   turbopack: {
