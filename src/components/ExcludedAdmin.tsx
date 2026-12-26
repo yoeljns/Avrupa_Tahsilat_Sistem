@@ -125,7 +125,7 @@ export default function ExcludedAdmin({ rows }: { rows: ExcludedRow[] }) {
           <p className="text-sm font-semibold text-slate-900">Liste ({rows.length})</p>
           <label className="relative ml-auto w-full sm:w-64">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-            <Input boyut="sm" value={ara} onChange={(e) => setAra(e.target.value)} placeholder="Kod ya da firma ara" className="pl-8" aria-label="Ara" />
+            <Input boyut="sm" type="search" value={ara} onChange={(e) => setAra(e.target.value)} placeholder="Kod ya da firma ara" className="pl-8" aria-label="Ara" />
           </label>
         </div>
         <div className="overflow-x-auto">

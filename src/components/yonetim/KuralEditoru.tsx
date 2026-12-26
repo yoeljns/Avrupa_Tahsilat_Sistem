@@ -21,6 +21,7 @@ import {
 } from '@/lib/engine/kurallar'
 import { eur } from '@/lib/format'
 import { useYenile } from '@/lib/gezinme/yenile'
+import { useKaydedilmemis } from '@/lib/gunluk/mesgul'
 import { postJson } from '@/lib/istek'
 import { SINIFSIZ_KOD, atanabilirKategoriler, kategoriEtiketi, type KategoriMeta } from '@/lib/kategoriMeta'
 import { kurallarAyni, kurallariNumarala, type BelgeKalibi } from '@/lib/kuralYardimcilari'
@@ -100,6 +101,7 @@ export default function KuralEditoru({
 
   const numarali = useMemo(() => kurallariNumarala(ata, oner), [ata, oner])
   const degisti = !kurallarAyni(numarali, baslangic)
+  useKaydedilmemis(degisti)
   const gecerliKodlar = useMemo(() => new Set(kategoriler.filter((k) => k.aktif).map((k) => k.kod)), [kategoriler])
   const hatalar = useMemo(() => numarali.map((k) => kuralDogrula(k, kategoriler)), [numarali, kategoriler])
   const hataSayisi = hatalar.filter(Boolean).length
@@ -344,7 +346,7 @@ export default function KuralEditoru({
   )
 
   return (
-    <div className="space-y-6">
+    <div data-kendi-bildirir="" className="space-y-6">
       {!duzenleyebilir && (
         <p className="flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-600">
           <Lock className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />

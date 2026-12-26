@@ -20,6 +20,7 @@ const MUAF: Record<string, string> = {
   'auth/password/route.ts': 'geçici şifreli (henüz tam oturumu olmayan) kullanıcı da çağırır; oturumDurumu ile denetler',
   'setup/route.ts': 'ilk kurulum: henüz kullanıcı yok; kurulum anahtarı + deneme sınırı',
   'cron/gece-hesabi/route.ts': 'zamanlayıcı çağırır; CRON_SECRET ile denetler',
+  'cron/gunluk-isler/route.ts': 'zamanlayıcı çağırır; CRON_SECRET zorunludur (anahtarsız kipi yoktur)',
 }
 
 function rotaDosyalari(dizin: string): string[] {

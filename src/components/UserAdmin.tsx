@@ -9,6 +9,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { useToast } from '@/components/ui/Toast'
 import { useYenile } from '@/lib/gezinme/yenile'
+import { useKaydedilmemis } from '@/lib/gunluk/mesgul'
 import { postJson } from '@/lib/istek'
 
 // Kullanıcı yönetimi (yalnız yönetici). Rol değişikliği, pasifleştirme ve şifre
@@ -54,6 +55,8 @@ export default function UserAdmin({ users, selfId, sahipMi }: { users: UserRow[]
   const [olusturuluyor, setOlusturuluyor] = useState(false)
   const [formHata, setFormHata] = useState<string | null>(null)
   const [sifre, setSifre] = useState<{ email: string; sifre: string; kopyalandi: boolean } | null>(null)
+  // Geçici şifre bir daha gösterilmez: kopyalanmadan sayfadan götürülmesin
+  useKaydedilmemis(sifre !== null && !sifre.kopyalandi)
   const [ara, setAra] = useState('')
   const [suzgec, setSuzgec] = useState<Suzgec>('hepsi')
   const [onay, setOnay] = useState<Onay | null>(null)
@@ -81,9 +84,11 @@ export default function UserAdmin({ users, selfId, sahipMi }: { users: UserRow[]
     e.preventDefault()
     setFormHata(null)
     setOlusturuluyor(true)
-    const r = await postJson<{ tempPassword: string }>('/api/admin/users', { action: 'create', email, fullName: fullName || undefined, role })
+    const r = await postJson<{ tempPassword: string; uyari?: string; bilgi?: string }>('/api/admin/users', { action: 'create', email, fullName: fullName || undefined, role })
     setOlusturuluyor(false)
     if (!r.ok) return setFormHata(r.error)
+    if (r.data.uyari) toast(r.data.uyari, 'hata')
+    if (r.data.bilgi) toast(r.data.bilgi, 'bilgi')
     setSifre({ email: email.trim().toLowerCase(), sifre: r.data.tempPassword, kopyalandi: false })
     setEmail('')
     setFullName('')
@@ -101,11 +106,12 @@ export default function UserAdmin({ users, selfId, sahipMi }: { users: UserRow[]
         : onay.tur === 'durum'
           ? { action: 'update', userId: u.id, isActive: !u.isActive }
           : { action: 'update', userId: u.id, resetPassword: true }
-    const r = await postJson<{ tempPassword?: string; uyari?: string }>('/api/admin/users', govde)
+    const r = await postJson<{ tempPassword?: string; uyari?: string; bilgi?: string }>('/api/admin/users', govde)
     setMesgul(false)
     setOnay(null)
     if (!r.ok) return toast(r.error, 'hata')
     if (r.data.uyari) toast(r.data.uyari, 'hata')
+    if (r.data.bilgi) toast(r.data.bilgi, 'bilgi')
     if (onay.tur === 'sifre' && r.data.tempPassword) {
       setSifre({ email: u.email, sifre: r.data.tempPassword, kopyalandi: false })
       toast('Yeni geçici şifre oluşturuldu.')
@@ -200,7 +206,7 @@ export default function UserAdmin({ users, selfId, sahipMi }: { users: UserRow[]
           </div>
           <label className="relative ml-auto w-full sm:w-64">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-            <Input boyut="sm" value={ara} onChange={(e) => setAra(e.target.value)} placeholder="E-posta ya da ad ara" className="pl-8" aria-label="Kullanıcı ara" />
+            <Input boyut="sm" type="search" value={ara} onChange={(e) => setAra(e.target.value)} placeholder="E-posta ya da ad ara" className="pl-8" aria-label="Kullanıcı ara" />
           </label>
         </div>
 

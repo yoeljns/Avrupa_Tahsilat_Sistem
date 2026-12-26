@@ -39,6 +39,7 @@ const OTURUMLU_CAGIRABILIR = [
   'rpc_firma_detay(uuid)',
   'rpc_firma_listesi(date)',
   'rpc_gecikme_dokumu(date,text,text[],uuid,date,date)',
+  'rpc_gunluk_isler(date)',
   'rpc_inceleme()',
   'rpc_kategori_yonetimi()',
   'rpc_matris_ay(text,date,date,date)',
@@ -50,6 +51,7 @@ const OTURUMLU_CAGIRABILIR = [
   'rpc_sorumlu_secenekleri()',
   'rpc_taksit_kalemleri(date,uuid,date,date,text,text[],boolean,integer)',
   'rpc_takvim(text,date,date,date,text[])',
+  'rpc_yedek_yonetimi()',
   'rpc_yonetim_ozeti(date)',
   'veri_tazeligi()',
 ]
@@ -67,6 +69,11 @@ const YALNIZ_SERVIS = [
   'oturum_acilis_ani(uuid)',
   'bulk_set_installment_remaining(jsonb)',
   'rpc_sorumlu_toplu_ata(jsonb,uuid,text)',
+  'rpc_gunluk_ayar_yaz(jsonb,timestamp with time zone,uuid,text)',
+  'rpc_yedek_alamayanlar(text[])',
+  'rpc_yedek_alicisi_cikar(text,uuid,text,text)',
+  'rpc_yedek_al(date,text,integer,integer,text)',
+  'rpc_yedek_verisi(text[])',
   'sorumlu_eposta_duzle(text)',
   'yalniz_servis()',
 ]
@@ -83,6 +90,11 @@ const IC_DENETIMLI: Array<[string, string]> = [
   ['rpc_gece_hesabi_birak(date)', `public.rpc_gece_hesabi_birak(date '2031-01-01')`],
   ['bulk_set_installment_remaining(jsonb)', `public.bulk_set_installment_remaining('[]'::jsonb)`],
   ['rpc_sorumlu_toplu_ata(jsonb,uuid,text)', `public.rpc_sorumlu_toplu_ata('[{"firm_id": "00000000-0000-0000-0000-0000000fffff", "email": "yok@t.local"}]'::jsonb, null, null)`],
+  ['rpc_gunluk_ayar_yaz(jsonb,timestamp with time zone,uuid,text)', `public.rpc_gunluk_ayar_yaz('{}'::jsonb, null, null, null)`],
+  ['rpc_yedek_alamayanlar(text[])', `public.rpc_yedek_alamayanlar('{}')`],
+  ['rpc_yedek_alicisi_cikar(text,uuid,text,text)', `public.rpc_yedek_alicisi_cikar('yok@t.local', null, null, null)`],
+  ['rpc_yedek_al(date,text,integer,integer,text)', `public.rpc_yedek_al(date '2031-01-01', '12:00')`],
+  ['rpc_yedek_verisi(text[])', `public.rpc_yedek_verisi('{}')`],
   ['yalniz_servis()', `public.yalniz_servis()`],
 ]
 

@@ -6,6 +6,7 @@ import KategoriRozeti from '@/components/KategoriRozeti'
 import Button from '@/components/ui/Button'
 import { Field, Input, Textarea } from '@/components/ui/Field'
 import Modal from '@/components/ui/Modal'
+import { useKaydedilmemis } from '@/lib/gunluk/mesgul'
 import { postJson } from '@/lib/istek'
 import { DAVRANISLAR, SINIFSIZ_KOD, davranisOf, kodOnerisi, type DavranisAnahtari, type KategoriMeta, type Taraf } from '@/lib/kategoriMeta'
 import { RENK_ANAHTARLARI, RENK_PALETI } from '@/lib/renkler'
@@ -35,11 +36,19 @@ export default function KategoriFormu({
   const [kod, setKod] = useState(kategori?.kod ?? '')
   const [kodElle, setKodElle] = useState(false)
   const [kisaAd, setKisaAd] = useState(kategori?.kisa_ad ?? '')
-  const [renk, setRenk] = useState(kategori?.renk ?? 'gok')
-  const [davranis, setDavranis] = useState<DavranisAnahtari>(kategori ? davranisOf(kategori.taraf) : 'VADELI')
   const [aciklama, setAciklama] = useState(kategori?.aciklama ?? '')
-  const [suzgec, setSuzgec] = useState(kategori?.sayfada_suzgec ?? true)
-  const [kart, setKart] = useState(kategori?.panoda_kart ?? false)
+  /** Yazıyla değil seçimle verilen bilgiler: ilk halleri, seçilip kaydedilmemiş olanı bildirmek için durur */
+  const [ilk] = useState<{ renk: string; davranis: DavranisAnahtari; suzgec: boolean; kart: boolean }>({
+    renk: kategori?.renk ?? 'gok',
+    davranis: kategori ? davranisOf(kategori.taraf) : 'VADELI',
+    suzgec: kategori?.sayfada_suzgec ?? true,
+    kart: kategori?.panoda_kart ?? false,
+  })
+  const [renk, setRenk] = useState(ilk.renk)
+  const [davranis, setDavranis] = useState(ilk.davranis)
+  const [suzgec, setSuzgec] = useState(ilk.suzgec)
+  const [kart, setKart] = useState(ilk.kart)
+  useKaydedilmemis(renk !== ilk.renk || davranis !== ilk.davranis || suzgec !== ilk.suzgec || kart !== ilk.kart)
   const [hata, setHata] = useState<string | null>(null)
   const [mesgul, setMesgul] = useState(false)
 

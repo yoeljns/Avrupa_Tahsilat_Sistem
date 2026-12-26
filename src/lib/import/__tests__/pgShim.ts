@@ -19,7 +19,7 @@ class QueryBuilder implements PromiseLike<Result> {
   private insertRows: Row[] = []
   private updateValues: Row = {}
   private conflictTarget: string | null = null
-  private filters: Array<{ kind: 'eq' | 'neq' | 'in' | 'gte'; col: string; value: unknown }> = []
+  private filters: Array<{ kind: 'eq' | 'neq' | 'in' | 'gte' | 'lt'; col: string; value: unknown }> = []
   private orderBy: Array<{ col: string; ascending: boolean }> = []
   private rangeFrom: number | null = null
   private rangeTo: number | null = null
@@ -76,6 +76,19 @@ class QueryBuilder implements PromiseLike<Result> {
     this.filters.push({ kind: 'gte', col, value })
     return this
   }
+  lt(col: string, value: unknown) {
+    this.filters.push({ kind: 'lt', col, value })
+    return this
+  }
+  is(col: string, value: null) {
+    return this.eq(col, value)
+  }
+  not(col: string, _islec: 'is', value: null) {
+    return this.neq(col, value)
+  }
+  limit(n: number) {
+    return this.range(0, n - 1)
+  }
   in(col: string, value: unknown[]) {
     this.filters.push({ kind: 'in', col, value })
     return this
@@ -105,9 +118,9 @@ class QueryBuilder implements PromiseLike<Result> {
         params.push(f.value)
         return `"${f.col}" = ANY($${params.length})`
       }
-      if (f.kind === 'gte') {
+      if (f.kind === 'gte' || f.kind === 'lt') {
         params.push(f.value)
-        return `"${f.col}" >= $${params.length}`
+        return `"${f.col}" ${f.kind === 'gte' ? '>=' : '<'} $${params.length}`
       }
       if (f.value === null) return `"${f.col}" IS ${f.kind === 'eq' ? '' : 'NOT '}NULL`
       params.push(f.value)

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { BookOpen } from 'lucide-react'
+import BolumeKaydir from '@/components/firmalar/BolumeKaydir'
 import IndirDugmesi from '@/components/ui/IndirDugmesi'
 import PageHeader from '@/components/ui/PageHeader'
 import { requireUser } from '@/lib/auth'
@@ -148,6 +149,8 @@ export default async function YardimPage() {
               {b.bloklar.map((blok, j) => (
                 <BlokGorunumu key={j} blok={blok} />
               ))}
+              {/* Uygulama içinden bir bölüme verilen bağlantı (ör. Yedek ayarları → #yedek) */}
+              <BolumeKaydir id={b.id} />
             </section>
           ))}
         </article>

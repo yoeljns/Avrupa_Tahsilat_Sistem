@@ -2,16 +2,19 @@ import Link from 'next/link'
 import { UserX } from 'lucide-react'
 import MigrationNeeded, { gocEksikMi } from '@/components/MigrationNeeded'
 import AcilTakip from '@/components/pano/AcilTakip'
+import GunlukIsler, { YedekSorunu } from '@/components/pano/GunlukIsler'
 import RecomputeButton from '@/components/RecomputeButton'
 import StatCard from '@/components/StatCard'
 import { BorcAyrintisiSaglayici, GecikmisDugmesi, type AyrintiIstegi } from '@/components/takvim/BorcAyrintisi'
-import { isStaffRole, requireUser } from '@/lib/auth'
+import { isAdminRole, isStaffRole, requireUser } from '@/lib/auth'
 import { borclarAdresi } from '@/lib/borclar/adres'
 import { eur, todayISO, trDate, trDateTime } from '@/lib/format'
+import { ekVeri, type EkVeri } from '@/lib/gocEksik'
+import { gunlukKart, type GunlukIsler as GunlukVeri } from '@/lib/gunluk/kart'
 import { tetikAdi } from '@/lib/kosuEtiketleri'
 import { acilAyarOku, acilDurumu, acilModeli } from '@/lib/pano/acilTakip'
 import { panoKategoriMeta, panoVadeKartlari } from '@/lib/pano/vadeKartlari'
-import { panoOzeti, veriTazeligi, type PanoOzeti, type VeriTazeligi } from '@/lib/queries'
+import { gunlukIsler, panoOzeti, veriTazeligi, type PanoOzeti, type VeriTazeligi } from '@/lib/queries'
 import { renkOf } from '@/lib/renkler'
 import { sorumlusuzUyarisi } from '@/lib/sorumlu/yazilar'
 import { createServerSupabase } from '@/lib/supabase/server'
@@ -32,8 +35,13 @@ export default async function DashboardPage() {
   // Veri tazeliği aynı anda (paralel) sorulur; alınamazsa yalnız uyarı gösterilmez.
   let ozet: PanoOzeti
   let tazelik: VeriTazeligi | null
+  let gunluk: EkVeri<GunlukVeri | null> | null
   try {
-    ;[ozet, tazelik] = await Promise.all([panoOzeti(supabase, bugun), veriTazeligi(supabase).catch(() => null)])
+    ;[ozet, tazelik, gunluk] = await Promise.all([
+      panoOzeti(supabase, bugun),
+      veriTazeligi(supabase).catch(() => null),
+      staff ? ekVeri('Pano: günlük işler', gunlukIsler(supabase, bugun)) : null,
+    ])
   } catch (e) {
     if (gocEksikMi('Pano', e)) return <MigrationNeeded />
     throw e
@@ -46,13 +54,17 @@ export default async function DashboardPage() {
         <div className="mt-6 rounded-2xl bg-white p-8 text-center shadow-sm">
           <p className="text-slate-600">Henüz mutabakat hesaplanmadı.</p>
           {staff ? (
-            <p className="mt-2 text-sm text-slate-500">
-              Başlamak için{' '}
-              <Link href="/ice-aktarim" className="font-medium text-blue-700 hover:underline">
-                İçe Aktarım
-              </Link>{' '}
-              sayfasından irsaliye ve ödeme dosyalarını yükleyin.
-            </p>
+            <>
+              <p className="mt-2 text-sm text-slate-500">
+                Başlamak için{' '}
+                <Link href="/ice-aktarim" className="font-medium text-blue-700 hover:underline">
+                  İçe Aktarım
+                </Link>{' '}
+                sayfasından irsaliye ve ödeme dosyalarını yükleyin.
+              </p>
+              <p className="mt-6 mb-2 text-sm text-slate-500">Kayıtlar yedekten geri yüklendiyse bakiyeleri hesaplatın:</p>
+              <RecomputeButton />
+            </>
           ) : (
             <p className="mt-2 text-sm text-slate-500">Veriler yüklendiğinde borç özetiniz burada görünecek.</p>
           )}
@@ -100,6 +112,8 @@ export default async function DashboardPage() {
   const acilHali = acilDurumu(ozet.acil, session.role, acil.gorunumler.tumu.toplam > 0)
   // Yalnız yönetim rollerine: veritabanı pazarlamacıya bu sayıyı hiç göndermez (null)
   const sorumlusuz = sorumlusuzUyarisi(ozet.sorumlusuz)
+  // Yalnız yönetim rollerine: yedek alındı mı, irsaliye dosyası yüklendi mi? (0015 yoksa görünmez)
+  const gunIsleri = gunluk?.veri ? gunlukKart(gunluk.veri, new Date()) : null
 
   // Sağlayıcı döküm penceresini taşır: GecikmisDugmesi onun ALTINDA değilse düz yazı çizer
   // (tıklanmaz). Kategori rozetleri Pano özetinin kendi listesinden (ikinci veritabanı turu yok).
@@ -121,6 +135,8 @@ export default async function DashboardPage() {
           {staff && <RecomputeButton />}
         </div>
       </div>
+
+      {gunIsleri && isAdminRole(session.role) && <YedekSorunu kart={gunIsleri} />}
 
       {/* Veriler eskiyse: rakamlar son yüklenen dosyalara kadar olanı gösterir */}
       {taze?.eski && (
@@ -204,6 +220,8 @@ export default async function DashboardPage() {
       ) : (
         staff && <p className="mt-4 text-xs text-slate-500">Acil takip için veritabanı güncellemesi gerekli (0013).</p>
       )}
+
+      {(gunIsleri || gunluk?.hata) && <GunlukIsler kart={gunIsleri} yonetici={isAdminRole(session.role)} />}
 
       {kartlar.length > 0 && (
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

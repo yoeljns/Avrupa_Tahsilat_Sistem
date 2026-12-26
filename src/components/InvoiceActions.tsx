@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/Toast'
 import { tamYol } from '@/lib/adres'
 import { formatCents, parseEurToCents } from '@/lib/engine/money'
 import { useYenile } from '@/lib/gezinme/yenile'
+import { useKaydedilmemis } from '@/lib/gunluk/mesgul'
 import { DAVRANISLAR, SINIFSIZ_KOD, atanabilirKategoriler, davranisOf, kategoriBul, type KategoriMeta } from '@/lib/kategoriMeta'
 import { esitBol, taksitOzeti } from '@/lib/taksit'
 
@@ -65,6 +66,7 @@ export default function InvoiceActions({ invoice, kategoriler }: InvoiceActionsP
   const [cancelMode, setCancelMode] = useState(false)
   /** İade: seçili kategoriyle borca eklensin (kategori değişmese de seçim gönderilir) */
   const [iadeEkle, setIadeEkle] = useState(false)
+  useKaydedilmemis(open && (saleType !== invoice.saleType || iadeEkle || editInstallments))
 
   const secenekler = atanabilirKategoriler(kategoriler, invoice.saleType)
   const secili = kategoriBul(kategoriler, saleType)

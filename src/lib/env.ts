@@ -47,7 +47,20 @@ export function setupSecret(): string | null {
   return firstEnv(['SETUP_SECRET'])
 }
 
-/** Gece hesabı ucunu yalnız Vercel Cron'un çağırabilmesi için (isteğe bağlı). */
+/**
+ * Zamanlanmış uçları yalnız Vercel'in zamanlayıcısının çağırabilmesi için. Gece hesabında isteğe
+ * bağlıdır; günlük işler (yedek) anahtar tanımlanmadan ÇALIŞMAZ.
+ */
 export function cronSecret(): string | null {
   return firstEnv(['CRON_SECRET'])
+}
+
+/** E-posta gönderim hizmetinin (Resend) anahtarı; yoksa yedek yalnız sunucuda saklanır. */
+export function epostaAnahtari(): string | null {
+  return firstEnv(['RESEND_API_KEY'])
+}
+
+/** Gönderen: "Tahsilat Yedek <yedek@alanadi>" ya da yalın adres. Alan adı gönderim hizmetinde doğrulanmış olmalı. */
+export function epostaGonderen(): string | null {
+  return firstEnv(['YEDEK_GONDEREN'])
 }

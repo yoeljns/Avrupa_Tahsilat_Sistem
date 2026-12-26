@@ -37,6 +37,11 @@ function tsEpoch(v: string | null): number | null {
   return Number.isNaN(t) ? null : t
 }
 
+/** Dosyada HEDEF kolonları var mı? (alanı taşımayan eski önizlemelerde: detay kolonları varsa var sayılırdı) */
+function hedefKolonuVar(rec: OdemeRecord): boolean {
+  return rec.hasHedef ?? rec.hasDetails
+}
+
 export function odemeChangedFields(rec: OdemeRecord, ex: ExistingPayment): string[] {
   const changed: string[] = []
   if (ex.sheet_side !== rec.sheetSide) changed.push('sayfa')
@@ -53,8 +58,8 @@ export function odemeChangedFields(rec: OdemeRecord, ex: ExistingPayment): strin
   if (rec.hasDetails) {
     if ((ex.aciklama ?? '') !== rec.aciklama) changed.push('aciklama')
     if ((ex.kayit_durumu ?? '') !== rec.kayitDurumu) changed.push('kayit_durumu')
-    if ((ex.hedef_fis_no ?? '') !== rec.hedefFisNo) changed.push('hedef_fis_no')
   }
+  if (hedefKolonuVar(rec) && (ex.hedef_fis_no ?? '') !== rec.hedefFisNo) changed.push('hedef_fis_no')
   return changed
 }
 
@@ -267,12 +272,11 @@ export async function commitOdemelerBatch(
         eksik_alanlar: rec.eksikAlanlar,
         isleyen: rec.isleyen,
         islem_zamani_raw: rec.islemZamaniRaw,
-        hedef_fis_no: rec.hedefFisNo,
-        hedef_acik_eur_raw: rec.hedefAcikEurRaw,
         is_complete: rec.isComplete,
         is_kdv: rec.isKdv ?? false,
       })
     }
+    if (hedefKolonuVar(rec)) Object.assign(row, { hedef_fis_no: rec.hedefFisNo, hedef_acik_eur_raw: rec.hedefAcikEurRaw })
     upsertRows.push(row)
 
     if (ex && changed.length > 0) {

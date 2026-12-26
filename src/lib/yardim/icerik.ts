@@ -37,6 +37,7 @@ export const PROSEDUR: Prosedur = {
             'Ödemeleri borçlara işler; fazla ödemeyi firmanın alacağı olarak tutar.',
             'Takvim, bakiye tablosu, firma kartı, Excel ve PDF raporları üretir.',
             'Elle yapılan her düzeltmeyi denetim kaydına yazar.',
+            'Her gün belirlenen saatlerde yedek alıp e-postayla gönderir ve irsaliye dosyasını yükleme zamanını hatırlatır.',
           ],
         },
         {
@@ -65,7 +66,7 @@ export const PROSEDUR: Prosedur = {
             [
               '**Yönetici**',
               'Bütün firmalar ve bütün ekranlar.',
-              'Tahsilat Yöneticisinin yaptığı her şey. Ayrıca kullanıcı açar, rol verir, şifre sıfırlar; satış kategorilerini ve tanıma kurallarını değiştirir.',
+              'Tahsilat Yöneticisinin yaptığı her şey. Ayrıca kullanıcı açar, rol verir, şifre sıfırlar; satış kategorilerini ve tanıma kurallarını değiştirir; yedek saatlerini ve alıcılarını, irsaliye uyarısını ayarlar.',
             ],
             [
               '**Tahsilat Yöneticisi**',
@@ -264,7 +265,8 @@ export const PROSEDUR: Prosedur = {
           genislikler: [2, 5, 3],
           basliklar: ['Sıklık', 'İş', 'Kim'],
           satirlar: [
-            ['Her veri geldiğinde', 'İrsaliye ve ödeme dosyalarını yüklemek; inceleme kuyruğunu boşaltmak.', 'Tahsilat Yöneticisi'],
+            ['Günde iki kez (12:00 ve 18:30)', 'Ekranda uyarı açılınca irsaliye dosyasını yüklemek. Saatler ayarlanabilir; ayrıntı "Yedek ve hatırlatmalar" bölümündedir.', 'Tahsilat Yöneticisi'],
+            ['Her veri geldiğinde', 'Ödeme dosyasını yüklemek; inceleme kuyruğunu boşaltmak.', 'Tahsilat Yöneticisi'],
             ['Her gün', 'Pano\'da **Acil takip** listesine, ardından Borçlar takvimine bakmak: öne çıkan firmalar, vadesi geçenler ve 7 gün içinde vadesi gelenler.', 'Tahsilat Yöneticisi, Pazarlamacı'],
             ['Haftalık', 'Tahsilat Durum Raporu (Kısa özet ya da Yönetim özeti) almak; en çok geciken firmaları aramak.', 'Tahsilat Yöneticisi'],
             ['Aylık', 'Vadeli Bakiyeler Excel\'ini almak; Yönetim → Genel Bakış\'taki veri sağlığı satırlarını sıfırlamak.', 'Tahsilat Yöneticisi'],
@@ -467,7 +469,7 @@ export const PROSEDUR: Prosedur = {
             ],
             [
               '**Pano**',
-              'Genel durum: açık borç, vadesi geçmiş, yaklaşan vadeler, alacak, toplam tahsilat. "Vadesi Geçmiş", "7 Gün İçinde Vadesi Gelen" ve "30 Gün İçinde Vadesi Gelen" kartları Konsinye ve Peşin borcu birlikte sayar; rakamın altında Konsinye / Peşin ayrımı yazar. Kartların altında **Acil takip** listesi durur; sorumlusu olmayan firma varsa yönetim rollerine sayısı ve "Sorumlu ata" bağlantısı yazar.',
+              'Genel durum: açık borç, vadesi geçmiş, yaklaşan vadeler, alacak, toplam tahsilat. "Vadesi Geçmiş", "7 Gün İçinde Vadesi Gelen" ve "30 Gün İçinde Vadesi Gelen" kartları Konsinye ve Peşin borcu birlikte sayar; rakamın altında Konsinye / Peşin ayrımı yazar. Kartların altında **Acil takip** listesi durur; sorumlusu olmayan firma varsa yönetim rollerine sayısı ve "Sorumlu ata" bağlantısı yazar. **Günlük işler** kartı (yönetim rollerinde) bugünün yedeklerini ve irsaliye yüklemelerini gösterir.',
               'Üstte son hesabın zamanı yazar. Son ödeme kaydı bir haftadan eskiyse sarı bir uyarı çıkar: rakamlar o tarihe kadar yüklenen dosyalara göredir. "Vadesi Geçmiş" kartındaki altı noktalı çizgili rakama tıklayınca gecikme dökümü açılır: bütün firmalar, Konsinye ve Peşin birlikte. Acil takip\'te düğmeler listeyi seçilen ölçüte göre süzer ve sıralar (yanlarındaki sayı, o ölçüte giren firma sayısıdır); gecikmiş rakamı o firmanın dökümünü açar. En çok 12 firma görünür; "Tümünü Borçlar\'da gör" Borçlar takvimini aynı sıralamayla açar. Kategori kartlarına tıklayınca Borçlar sayfası o kategoriye süzülmüş açılır.',
             ],
             [
@@ -499,7 +501,7 @@ export const PROSEDUR: Prosedur = {
             ['**İnceleme**', 'Karar bekleyen kayıtlar, sekme sekme.', 'Sekmelerdeki sayılar sıfır olmalıdır.'],
             [
               '**Yönetim**',
-              'Genel Bakış, Satış Kategorileri, Tanıma Kuralları, Kullanıcılar, Bayiler ve Sorumlular, Takip Dışı Firmalar, Denetim Kaydı.',
+              'Genel Bakış, Satış Kategorileri, Tanıma Kuralları, Kullanıcılar, Bayiler ve Sorumlular, Takip Dışı Firmalar, Denetim Kaydı; Yönetici için ayrıca Yedek ve hatırlatmalar.',
               'Genel Bakış\'taki "Veri sağlığı" satırları, raporların doğruluğunu etkileyen açık işleri gösterir.',
             ],
           ],
@@ -531,6 +533,128 @@ export const PROSEDUR: Prosedur = {
             'Toplamlar formüldür; bir hücreyi değiştirirseniz satır ve sütun toplamları kendiliğinden güncellenir.',
             '**ALACAKLILAR** sayfası fazla ödemesi olan firmaları, **Taksit Dökümü** tablodaki her sayının dayandığı taksitleri, **Bilgi** sayfası veri tarihlerini ve sütun açıklamalarını verir.',
           ],
+        },
+      ],
+    },
+
+    // -----------------------------------------------------------------------
+    {
+      id: 'yedek',
+      baslik: 'Yedek ve hatırlatmalar',
+      ozet: 'Sistem belirlenen saatlerde yedek alıp e-postayla gönderir ve irsaliye dosyasını yükleme zamanını hatırlatır.',
+      bloklar: [
+        { tur: 'altbaslik', metin: 'Günlük yedek' },
+        {
+          tur: 'paragraf',
+          metin:
+            'Saati gelince (başlangıçta her gün 12:00 ve 18:30, Türkiye saati) sistem üç Excel dosyası üretir, sunucuda saklar ve seçili alıcılara e-postayla gönderir. İrsaliye yüklemesini beklemez. E-posta, saatinden birkaç dakika sonra gelir.',
+        },
+        {
+          tur: 'tablo',
+          genislikler: [2, 5, 4],
+          basliklar: ['Dosya', 'İçinde ne var', 'Ne işe yarar'],
+          satirlar: [
+            [
+              '**Gelen ödemeler**',
+              'Bütün ödemeler; ödeme aracının yedeğiyle aynı biçimde (PEŞİN ve VADELİ sayfaları).',
+              'İçe Aktarım\'a yeniden verilebilir. Uygulamada elle girilen EUR burada yoktur, tam veri dosyasındadır.',
+            ],
+            ['**Vadeli bakiyeler**', 'Raporlar\'daki Vadeli Bakiyeler Excel\'i; yalnız Konsinye tarafı.', 'Borç tablosuna bakmak.'],
+            [
+              '**Tam veri**',
+              'Bütün kayıtlar: firmalar, irsaliyeler, taksitler, ödemeler, kategoriler, kurallar, ayarlar, kullanıcı listesi, denetim kaydı. Şifreler yoktur.',
+              'Sistemi boş bir veritabanına geri yüklemek. Dosyayı değiştirmeden saklayın.',
+            ],
+          ],
+        },
+        {
+          tur: 'liste',
+          ogeler: [
+            'Yedek **bütün firmaların** borç ve ödeme kayıtlarını taşır. Alıcıları yalnız Yönetici seçer. Kapatılan ya da Pazarlamacı yapılan hesap alıcı listesinden kendiliğinden çıkar.',
+            'Yedek tamamlanamazsa sistem birkaç dakika arayla en çok 3 kez yeniden dener. Yönetici, Pano\'nun üstünde nedenini yazan kırmızı bir uyarı görür.',
+            'E-posta gitmese de dosyalar sunucuda durur. Yönetici onları **Yönetim → Yedek ve hatırlatmalar** sayfasındaki "Son yedekler" listesinden 60 gün boyunca indirir; sonra dosyalar silinir.',
+            'Dosyalar e-postaya sığmayacak kadar büyürse e-posta yalnız özetle gider; dosyaları Yönetici aynı listeden indirir.',
+            'Yedek saatinde bir dosya içe aktarılıyorsa sistem bitmesini en çok bir dakika bekler. Bitmezse yedek yine alınır; e-postada ve listede eksik olabileceği yazar.',
+            'Büyük bir işlemden (örneğin veri sıfırlama) önce **Şimdi yedek gönder** düğmesiyle elle yedek alın.',
+          ],
+        },
+
+        { tur: 'altbaslik', metin: 'İrsaliye yükleme uyarısı' },
+        {
+          tur: 'paragraf',
+          metin:
+            'Aynı saatlerde, o saatten sonra irsaliye dosyası yüklenmediyse ekranı kaplayan **"İrsaliye dosyasını yükleme zamanı"** penceresi açılır. Başlangıçta yalnız Tahsilat Yöneticilerinde açılır.',
+        },
+        {
+          tur: 'tablo',
+          genislikler: [2, 7],
+          basliklar: ['Düğme', 'Ne olur'],
+          satirlar: [
+            ['**Şimdi yükle**', 'İçe Aktarım sayfası açılır. Bulunduğunuz sayfada kaydedilmemiş bilgi varsa önce sorulur.'],
+            ['**Yapılıyor**', 'Pencere kapanır. Dosya yüklenmezse ayarlanan süre (başlangıçta 15 dakika) sonra yeniden gelir.'],
+          ],
+        },
+        {
+          tur: 'liste',
+          ogeler: [
+            'Uyarı, irsaliye dosyası yüklenip **Onayla ve Aktar** denince biter ve herkeste kapanır. Dosyada yeni satır olmasa da yükleyin.',
+            'Sayfayı yenilemek ya da başka bir cihazdan girmek uyarıyı atlatmaz. İçe aktarım sürerken pencere açılmaz.',
+            'Pencere açılınca ses çalar. Tarayıcı, uygulamada henüz hiçbir yere tıklamadıysanız sesi engelleyebilir; o zaman başlık yanıp söner.',
+            'Birden çok saat kaçırıldıysa tek uyarı çıkar; bir yükleme hepsini kapatır.',
+          ],
+        },
+
+        { tur: 'altbaslik', metin: 'Pano\'daki Günlük işler kartı' },
+        {
+          tur: 'paragraf',
+          metin:
+            'Yönetim rolleri burada bugünün her saati için iki satır görür: yedek alındı mı, irsaliye dosyası yüklendi mi (saat kaçta, kim yükledi). Önceki günden bitmemiş bir iş kaldıysa o da yazar. Altta, uyarıya kimlerin yanıt verdiği görünür.',
+        },
+
+        { tur: 'altbaslik', metin: 'Ayarlar (Yönetici)' },
+        {
+          tur: 'liste',
+          ogeler: [
+            '**Saatler ve günler:** günde en çok 4 saat ve haftanın günleri. Yeni eklenen saat ya da gün ilk gelişinde başlar: 17:00\'de eklenen 09:00, o gün için geriye dönük yedek istemez.',
+            '**Yedek e-postasının alıcıları:** hesabı olanları işaretleyin, ötekilerin adresini yazın (en çok 20 alıcı). Şirket dışı bir adres eklerseniz kaydetmeden önce sorulur.',
+            '**İrsaliye yükleme uyarısı:** pencerenin kimde açılacağı, kaç dakikada bir yineleneceği ve ses. "Ayrıca e-postayla hatırlat" açıksa, saati gelince dosya yüklenmemişse bir kez e-posta da gider; gönderilemezse Yönetici bunu Pano\'nun üstünde görür.',
+            '**Uyarıyı şimdi dene** pencereyi yalnız sizin ekranınızda açar, hiçbir şey kaydetmez.',
+            'Ayar değişiklikleri denetim kaydına yazılır.',
+          ],
+        },
+
+        { tur: 'altbaslik', metin: 'E-posta gönderimini kurmak (bir kez)' },
+        {
+          tur: 'paragraf',
+          metin:
+            'E-postalar Resend hizmetiyle gönderilir. Kurulum bitene kadar e-posta gitmez; CRON_SECRET değeri (5. adım) tanımlı değilse saatli yedek de alınmaz. 3. adım için şirketin alan adını yöneten kişi gerekir.',
+        },
+        {
+          tur: 'adimlar',
+          ogeler: [
+            'resend.com adresinde hesap açın. Ücretsiz plan yeterlidir.',
+            '**Domains** sayfasında gönderen adresin alan adını ekleyin: @ işaretinden sonraki bölümün tamamı. Bölge olarak İrlanda\'yı seçin; e-posta alma ("Receiving") kapalı kalsın.',
+            'Resend\'in gösterdiği DNS kayıtlarını, alan adının yönetildiği yerde aynen ekleyin. Kayıtlar ayrı adlara yazılır, var olan e-postanızı etkilemez. Doğrulama çoğu zaman 15 dakika, en çok 72 saat sürer.',
+            '**API Keys** sayfasında yalnız gönderme yetkisi olan ("Sending access") ve bu alan adına bağlı bir anahtar oluşturun. Anahtar bir kez gösterilir; e-posta ya da mesajla paylaşmayın.',
+            'Vercel\'de projenin **Settings → Environment Variables** sayfasına, yalnız Production için girin: RESEND_API_KEY (bu anahtar), YEDEK_GONDEREN (gönderen adres) ve CRON_SECRET (uzun, rastgele bir değer; zaten varsa değiştirmeyin).',
+            'Son yayını Vercel\'de **Redeploy** ile yenileyin; değerler ancak o zaman geçerli olur.',
+            '**Yönetim → Yedek ve hatırlatmalar** sayfasında alıcıları seçip kaydedin ve **Şimdi yedek gönder** deyin. İlk e-posta istenmeyen klasörüne düşebilir; göndereni güvenli listeye ekleyin.',
+          ],
+        },
+        {
+          tur: 'kutu',
+          ton: 'bilgi',
+          satirlar: [
+            'Yedek dosyaları e-postayla giderken Resend\'den geçer; Resend hesap ve gönderim kayıtlarını ABD\'de tutar.',
+            'Aynı sayfanın üstündeki kutu, kurulumda neyin eksik olduğunu yazar.',
+          ],
+        },
+
+        { tur: 'altbaslik', metin: 'Yedekten geri yükleme' },
+        {
+          tur: 'paragraf',
+          metin:
+            'Geri yükleme teknik bir iştir: **Tam veri** dosyası yalnız **boş** bir veritabanına yüklenir, çalışan sistemin üzerine yazamaz. Hesaplar ve şifreler geri gelmez, yeniden açılır. Adımlar projenin README dosyasındaki "Yedekten geri yükleme" bölümündedir.',
         },
       ],
     },
@@ -590,6 +714,21 @@ export const PROSEDUR: Prosedur = {
               'Excel ya da PDF inmiyor',
               'Oturum süresi dolmuş ya da sunucuda geçici bir sorun olabilir.',
               'Sayfayı yenileyip yeniden giriş yapın. Sürerse yöneticiye haber verin.',
+            ],
+            [
+              'Pano\'da kırmızı "Yedek … alınmadı" ya da "Yedek … tamamlanamadı" uyarısı',
+              'Zamanlayıcı çalışmamış ya da dosyalar saklanamamış, gönderilememiş olabilir. Neden biliniyorsa uyarıda yazar.',
+              '**Yedek ayarlarına git** bağlantısını açın: üstteki kutuda eksikler yazar. Tamamladıktan sonra "Şimdi yedek gönder" ile deneyin.',
+            ],
+            [
+              'Yedek e-postası gelmiyor',
+              'Alıcı seçilmemiş, e-posta gönderimi kurulmamış ya da ileti istenmeyen klasörüne düşmüş olabilir.',
+              '"Son yedekler" listesindeki rozete bakın. "Yalnız saklandı" ise e-posta hiç gönderilmemiştir; "Gönderildi" ise istenmeyen klasörünü denetleyin.',
+            ],
+            [
+              'İrsaliye uyarısı yeniden geliyor',
+              'Dosya yalnız önizlenmiş ("Onayla ve Aktar" denmemiş) ya da uyarının saatinden önce yüklenmiş olabilir.',
+              'İrsaliye dosyasını yükleyip onaylayın; dosyada yeni satır olmasa da yeterlidir.',
             ],
             [
               'Giriş "Çok fazla hatalı deneme yapıldı" diyor',
@@ -664,6 +803,7 @@ export const PROSEDUR: Prosedur = {
             ['Sorumlu', 'Firmayla ilgilenen pazarlamacı. E-postasının @ işaretinden önceki kısmı tablolarda büyük harfle görünür.'],
             ['Takip dışı firma', 'Hesaplara hiç katılmayan firma kodu.'],
             ['Taksit', 'Bir irsaliyenin tek bir vadeye düşen parçası.'],
+            ['Tam veri yedeği', 'Bütün kayıtları taşıyan Excel dosyası. Sistem, bu dosyadan boş bir veritabanına geri yüklenebilir.'],
             ['Tam hesap', 'Bütün firmaların ödemelerinin baştan borca işlenmesi.'],
             ['Tanıma kuralı', 'İrsaliyenin Belge No ya da Türü alanına bakarak kategorisini belirleyen kural.'],
             ['Vade', 'Taksitin ödenmesi gereken gün.'],

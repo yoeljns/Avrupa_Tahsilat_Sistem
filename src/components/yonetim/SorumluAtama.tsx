@@ -10,6 +10,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { Input, Select } from '@/components/ui/Field'
 import { useToast } from '@/components/ui/Toast'
 import { useYenile } from '@/lib/gezinme/yenile'
+import { useKaydedilmemis } from '@/lib/gunluk/mesgul'
 import { postJson } from '@/lib/istek'
 import { sade } from '@/lib/takvim'
 
@@ -62,6 +63,7 @@ export default function SorumluAtama({
   const [yeniEmail, setYeniEmail] = useState('')
   const [mesgul, setMesgul] = useState(false)
   const [kaldirOnay, setKaldirOnay] = useState(false)
+  useKaydedilmemis(secili.size > 0)
 
   const secenekHaritasi = useMemo(() => new Map(secenekler.map((s) => [s.email, s])), [secenekler])
   const kullanicilar = useMemo(() => secenekler.filter((s) => s.aktifKullanici), [secenekler])

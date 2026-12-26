@@ -16,7 +16,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { describe, expect, it, vi } from 'vitest'
 import { fetchAll } from '@/lib/db'
-import { eskiTakvimFonksiyonuMu, gocEksikMi, isMissingRelationError } from '@/lib/gocEksik'
+import { ekVeri, eskiTakvimFonksiyonuMu, gocEksikMi, isMissingRelationError } from '@/lib/gocEksik'
 import { incelemeVerisi } from '@/lib/queries'
 
 /** supabase-js'in döndürdüğü hata nesnesi */
@@ -241,6 +241,28 @@ describe('gocEksikMi: tanı + sunucu günlüğü', () => {
       expect(gocEksikMi('Örnek sayfa', new Error('TypeError: fetch failed'))).toBe(false)
       expect(gocEksikMi('Örnek sayfa', null)).toBe(false)
       expect(gunluk).not.toHaveBeenCalled()
+    } finally {
+      gunluk.mockRestore()
+    }
+  })
+})
+
+describe('ekVeri: sayfanın ek verisi alınamazsa sayfa bozulmaz', () => {
+  it('veri gelirse olduğu gibi verir (null veri de geçerli yanıttır)', async () => {
+    expect(await ekVeri('Örnek', Promise.resolve([1, 2]))).toEqual({ veri: [1, 2], hata: false })
+    expect(await ekVeri('Örnek', Promise.resolve(null))).toEqual({ veri: null, hata: false })
+  })
+
+  it('göç yoksa bölüm gizlenir, başka her hatada "alınamadı" denir; ikisi de günlüğe düşer', async () => {
+    const gunluk = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const yok = await sorgudanGecir(sunucuHatasi('PGRST202', 'Could not find the function public.rpc_ornek in the schema cache'))
+      expect(await ekVeri('Örnek bölüm', Promise.reject(yok))).toEqual({ veri: null, hata: false })
+      expect(gunluk).toHaveBeenLastCalledWith('Örnek bölüm (göç eksik):', yok)
+      const zaman = await sorgudanGecir(sunucuHatasi('57014', 'canceling statement due to statement timeout'))
+      expect(await ekVeri('Örnek bölüm', Promise.reject(zaman))).toEqual({ veri: null, hata: true })
+      expect(gunluk).toHaveBeenLastCalledWith('Örnek bölüm (ek veri alınamadı):', zaman)
+      expect(gunluk).toHaveBeenCalledTimes(2)
     } finally {
       gunluk.mockRestore()
     }

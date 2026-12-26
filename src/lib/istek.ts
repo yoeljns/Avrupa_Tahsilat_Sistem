@@ -5,12 +5,14 @@ import { tamYol } from '@/lib/adres'
 
 export type IstekSonucu<T> = { ok: true; data: T } | { ok: false; error: string; status: number }
 
-export async function postJson<T = Record<string, unknown>>(url: string, body: unknown): Promise<IstekSonucu<T>> {
+/** `sureMs`: yanıt bu sürede gelmezse "ulaşılamadı" sayılır (verilmezse tarayıcının kendi sınırı) */
+export async function postJson<T = Record<string, unknown>>(url: string, body: unknown, { sureMs }: { sureMs?: number } = {}): Promise<IstekSonucu<T>> {
   try {
     const res = await fetch(tamYol(url), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      ...(sureMs ? { signal: AbortSignal.timeout(sureMs) } : {}),
     })
     const data = await res.json().catch(() => null)
     if (!res.ok) return { ok: false, error: (data as { error?: string } | null)?.error ?? 'İşlem başarısız.', status: res.status }

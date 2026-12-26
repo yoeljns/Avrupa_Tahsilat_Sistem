@@ -13,6 +13,8 @@ export const KAYIT_TURU_ETIKETLERI: Record<string, string> = {
   ice_aktarim: 'İçe Aktarım',
   kategori: 'Satış Kategorisi',
   kategori_kurali: 'Tanıma Kuralı',
+  ayar: 'Ayar',
+  yedek: 'Yedek',
   sistem: 'Sistem',
 }
 
@@ -52,6 +54,10 @@ export const ISLEM_ETIKETLERI: Record<string, { ad: string; ton: BadgeTone }> = 
   VERI_SIFIRLAMA: { ad: 'Veri sıfırlandı', ton: 'red' },
   UYDURMA_VERI_YUKLEME: { ad: 'Uydurma veri yüklendi', ton: 'violet' },
   KURULUM_TAMAMLANDI: { ad: 'Kurulum', ton: 'gray' },
+  GUNLUK_AYAR: { ad: 'Yedek / uyarı ayarı', ton: 'amber' },
+  YEDEK_ELLE: { ad: 'Elle yedek alındı', ton: 'violet' },
+  YEDEK_HATASI: { ad: 'Yedek başarısız', ton: 'red' },
+  HATIRLATMA_HATASI: { ad: 'Hatırlatma gönderilemedi', ton: 'red' },
 }
 
 export const ALAN_ETIKETLERI: Record<string, string> = {
@@ -66,6 +72,13 @@ export const ALAN_ETIKETLERI: Record<string, string> = {
   aktif: 'durum',
   taraf: 'davranış',
   sorumlu: 'sorumlu',
+  saatler: 'saatler',
+  gunler: 'günler',
+  bekleme_dk: 'bekleme (dk)',
+  ses: 'ses',
+  uyari_rolleri: 'uyarıyı alan roller',
+  hatirlatma_eposta: 'hatırlatma e-postası',
+  alicilar: 'yedek alıcıları',
 }
 
 export const ROL_ETIKETLERI: Record<string, string> = {
@@ -87,6 +100,8 @@ export function kayitTuruEtiketi(kod: string): string {
 export function kayitYazisi(tur: string, kimlik: string): { tur: string; kimlik: string | null } {
   if (tur === 'kategori_kurali') return { tur: 'Tanıma kuralları', kimlik: null }
   if (tur === 'kategori' && kimlik === 'sira') return { tur: 'Kategori sırası', kimlik: null }
+  if (tur === 'ayar') return { tur: 'Yedek ve hatırlatmalar', kimlik: null }
+  if (tur === 'yedek') return { tur: 'Yedek', kimlik: null }
   return { tur: kayitTuruEtiketi(tur), kimlik }
 }
 

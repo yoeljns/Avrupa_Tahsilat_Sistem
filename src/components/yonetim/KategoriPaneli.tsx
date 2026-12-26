@@ -11,6 +11,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { eur } from '@/lib/format'
 import { useYenile } from '@/lib/gezinme/yenile'
+import { useKaydedilmemis } from '@/lib/gunluk/mesgul'
 import { postJson } from '@/lib/istek'
 import { DAVRANISLAR, SINIFSIZ_KOD, davranisOf, type DavranisAnahtari } from '@/lib/kategoriMeta'
 import type { KategoriKullanimi } from '@/lib/queries'
@@ -37,6 +38,7 @@ export default function KategoriPaneli({ kategoriler, duzenleyebilir }: { katego
   const [sira, setSira] = useState<string[]>(ilkSira)
   const [siraKaydediliyor, setSiraKaydediliyor] = useState(false)
   const siraDegisti = sira.join('|') !== ilkSira.join('|')
+  useKaydedilmemis(siraDegisti)
   // Sunucudan yeni liste gelince (ekleme/silme) yerel sırayı ona eşitle
   const [oncekiIlk, setOncekiIlk] = useState(ilkSira)
   if (oncekiIlk !== ilkSira) {

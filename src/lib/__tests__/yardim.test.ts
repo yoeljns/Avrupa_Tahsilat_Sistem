@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { EN_COK_DENEME } from '@/lib/gunluk/kart'
 import { ACIL_ETIKET, VARSAYILAN_ACIL_AYAR } from '@/lib/pano/acilTakip'
 import { PDF_KARAKTERLERI, pdfMetni, pdfUret } from '@/lib/pdf/pdf'
 import { butunMetinler, duzMetin, kalinParcala } from '@/lib/yardim/bloklar'
 import { PROSEDUR } from '@/lib/yardim/icerik'
 import { prosedurBelgesi } from '@/lib/yardim/prosedurPdf'
+import { SAKLAMA_GUN } from '@/lib/yedek/depo'
+import { EN_COK_ALICI, EN_COK_SAAT } from '@/lib/yedek/yonetim'
 
 // İş Akış Prosedürü: içerik tek kaynaktır; PDF belgesi içeriğin TAMAMINI taşır.
 // (Yardım sayfası aynı veriyi doğrudan çizer; tarayıcı sınaması uçtan uca testtedir.)
@@ -38,7 +41,7 @@ describe('içerik yapısı', () => {
   it('bölümler: benzersiz ve adrese uygun kimlikler; her bölüm dolu; tablolar tutarlı', () => {
     const kimlikler = PROSEDUR.bolumler.map((b) => b.id)
     expect(new Set(kimlikler).size).toBe(kimlikler.length)
-    expect(kimlikler).toEqual(['amac', 'roller', 'is-akisi', 'hesap', 'ekranlar', 'durumlar', 'sozluk'])
+    expect(kimlikler).toEqual(['amac', 'roller', 'is-akisi', 'hesap', 'ekranlar', 'yedek', 'durumlar', 'sozluk'])
     for (const b of PROSEDUR.bolumler) {
       expect(b.id, b.id).toMatch(/^[a-z][a-z0-9-]*$/)
       expect(b.bloklar.length, b.id).toBeGreaterThan(0)
@@ -74,6 +77,10 @@ describe('içerik yapısı', () => {
     for (const ad of ['Önizle', 'Onayla ve Aktar', 'Vazgeç', 'Kontrol edildi', 'Seçilenleri Onayla', 'Sorumlu ata', 'Listeden ata', 'Üzerine yaz', 'Listeden çıkar', 'Eşleştirmeyi indir', 'Zaten atanmış', 'Yeniden Hesapla', 'Kapanan ayları göster', 'Bu iadeyi borca ekle']) {
       expect(hepsi, ad).toContain(ad)
     }
+    // Yedek ve hatırlatmalar: ayar ekranı, Pano kartı ve uyarı penceresi
+    for (const ad of ['Yedek ve hatırlatmalar', 'Şimdi yedek gönder', 'Son yedekler', 'Yalnız saklandı', 'Gönderildi', 'Uyarıyı şimdi dene', 'Ayrıca e-postayla hatırlat', 'Günlük işler', 'Yedek ayarlarına git', 'İrsaliye dosyasını yükleme zamanı', 'Şimdi yükle', 'Yapılıyor']) {
+      expect(hepsi, ad).toContain(ad)
+    }
   })
 })
 
@@ -87,6 +94,17 @@ describe('Acil takip: yazılan eşikler koddaki varsayılanlardır', () => {
     expect(tanim).toContain('7 günde vadesi gelen tutarı en yüksek 5 firma')
     expect(tanim).toContain('1.000 €\'nun altında')
     expect(hepsi.some((m) => m.startsWith('Gecikmiş borcu 1.000 € ve üstünde olup son 30 günde tahsilatı olmayan'))).toBe(true)
+  })
+})
+
+describe('Yedek ve hatırlatmalar: yazılan sayılar koddakilerdir', () => {
+  it('saklama süresi, deneme, saat ve alıcı sınırı; uyarı ekranının "Yardım" bağlantısı bölümü bulur', () => {
+    const metin = butunMetinler({ ...PROSEDUR, bolumler: PROSEDUR.bolumler.filter((b) => b.id === 'yedek') }).join('\n')
+    expect(metin).toContain(`${SAKLAMA_GUN} gün boyunca`)
+    expect(metin).toContain(`en çok ${EN_COK_DENEME - 1} kez yeniden dener`)
+    expect(metin).toContain(`günde en çok ${EN_COK_SAAT} saat`)
+    expect(metin).toContain(`en çok ${EN_COK_ALICI} alıcı`)
+    for (const ad of ['RESEND_API_KEY', 'YEDEK_GONDEREN', 'CRON_SECRET']) expect(metin).toContain(ad)
   })
 })
 

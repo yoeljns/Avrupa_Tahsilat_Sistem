@@ -4,6 +4,11 @@
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
+/* Tarayıcının kendi penceresi (irsaliye uyarısı) açıkken arkadaki sayfa kaymasın */
+:root:has(dialog[open]) {
+  overflow: hidden;
+}
+
 /* Sayısal sütunlar hizalı okunsun */
 .tabular-nums {
   font-variant-numeric: tabular-nums;

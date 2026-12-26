@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react'
 import { useToast } from '@/components/ui/Toast'
 import { tamYol } from '@/lib/adres'
 import { useYenile } from '@/lib/gezinme/yenile'
+import { useKaydedilmemis } from '@/lib/gunluk/mesgul'
 import { DAVRANISLAR, atanabilirKategoriler, davranisOf, type KategoriMeta } from '@/lib/kategoriMeta'
 
 // Sınıflandırma bekleyen (OTHER) irsaliyeler için toplu onay tablosu.
@@ -34,6 +35,7 @@ export default function ReviewClassifyTable({ rows, kategoriler }: { rows: Revie
   const [error, setError] = useState<string | null>(null)
 
   const chosenCount = useMemo(() => Object.keys(selected).length, [selected])
+  useKaydedilmemis(chosenCount > 0)
 
   function setChoice(id: string, value: string) {
     setSelected((s) => {

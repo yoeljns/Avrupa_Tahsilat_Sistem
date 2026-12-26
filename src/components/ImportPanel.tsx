@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRef, useState } from 'react'
 import { tamYol } from '@/lib/adres'
 import { useYenile } from '@/lib/gezinme/yenile'
+import { useAktarimSuruyor } from '@/lib/gunluk/mesgul'
 import { aktarimOzeti } from '@/lib/import/etiketler'
 
 // İki aşamalı içe aktarma paneli: dosya seç → önizleme → onayla.
@@ -47,6 +48,8 @@ export default function ImportPanel({ kind, title, description, accept }: Import
   const [error, setError] = useState<string | null>(null)
   /** Başarılı aktarımın özeti; `inceleme`: bu dosyadan inceleme bekleyen kayıt sayısı */
   const [done, setDone] = useState<{ mesaj: string; ozet: string; inceleme: number } | null>(null)
+  // Dosya seçiliyken, önizleme ve onay sırasında irsaliye uyarısı bu sekmede açılmaz
+  useAktarimSuruyor(fileName !== null || preview !== null || busy !== null)
 
   async function onPreview() {
     const file = fileRef.current?.files?.[0]

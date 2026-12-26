@@ -12,6 +12,7 @@ import { Field, Select, Textarea } from '@/components/ui/Field'
 import { useToast } from '@/components/ui/Toast'
 import { aramayaHazirla } from '@/lib/firmaArama'
 import { useYenile } from '@/lib/gezinme/yenile'
+import { useKaydedilmemis } from '@/lib/gunluk/mesgul'
 import { metniIndir } from '@/lib/indir'
 import { postJson } from '@/lib/istek'
 import { tekrarTikKorumasi } from '@/lib/tekrarTik'
@@ -122,6 +123,7 @@ export default function ListedenAta({ firmalar, hesaplar, yazmaKapali }: { firma
   const [sonuc, setSonuc] = useState<{ degisen: number; ayni: number } | null>(null)
   const sonOkuma = useRef(0)
   const [tekrarTik] = useState(tekrarTikKorumasi)
+  useKaydedilmemis((dosya !== null || metin.trim() !== '') && sonuc === null)
 
   const dizin = useMemo(() => firmaDizini(firmalar), [firmalar])
   const aranabilir = useMemo(() => aramayaHazirla(firmalar.map((f) => ({ id: f.id, kod: f.kod, ad: f.ad, sehir: null }))), [firmalar])
@@ -343,7 +345,7 @@ export default function ListedenAta({ firmalar, hesaplar, yazmaKapali }: { firma
         </CardTitle>
       </div>
 
-      <div id="listeden-ata" hidden={!acik} className="space-y-6 px-5 py-5">
+      <div id="listeden-ata" data-kendi-bildirir="" hidden={!acik} className="space-y-6 px-5 py-5">
         <section aria-labelledby="la-kaynak" className="space-y-3">
           <h3 id="la-kaynak" className="text-sm font-semibold text-slate-900">
             1. Liste

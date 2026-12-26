@@ -5,7 +5,7 @@ import { writeAudit } from '@/lib/db'
 // yetki kontrolü route katmanındadır. Silinenler: irsaliyeler (+taksitler),
 // ödemeler, mutabakat koşuları (+tahsisler, bakiyeler), içe aktarma geçmişi.
 // KORUNANLAR: firmalar (bayi listesi + pazarlamacı eşleşmesi), kullanıcılar,
-// takip dışı firma kodları ve denetim kaydı (sıfırlama da denetime işlenir).
+// takip dışı firma kodları, alınmış yedekler ve denetim kaydı (sıfırlama da denetime işlenir).
 
 export interface ResetSummary {
   invoices: number

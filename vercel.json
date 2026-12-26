@@ -2,5 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "regions": ["fra1"],
-  "crons": [{ "path": "/tahsilat/api/cron/gece-hesabi", "schedule": "0 0 * * *" }]
+  "crons": [{ "path": "/tahsilat/api/cron/gece-hesabi", "schedule": "0 0 * * *" }],
+  "schedules": {
+    "gunluk-isler": { "path": "/tahsilat/api/cron/gunluk-isler", "schedule": "*/5 * * * *", "requestMethod": "GET" }
+  }
 }

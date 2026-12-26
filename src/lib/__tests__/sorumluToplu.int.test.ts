@@ -88,9 +88,10 @@ describe.skipIf(!SOCKET)('0014: sorumluların toplu atanması', () => {
   it('göç yinelenebilir; 0009 fonksiyonu ve tablo aynen durur', async () => {
     const govde = async () => (await pool.query(`select md5(prosrc) as m from pg_proc where oid = 'public.rpc_sorumlu_ata(uuid[],text,uuid,text)'::regprocedure`)).rows[0].m
     const once = await govde()
-    const son = gocler().at(-1)!
-    expect(son).toBe('0014_sorumlu_toplu.sql')
-    await pool.query(gocSql(son))
+    // Bir göç tek başına değil, kendisinden sonrakilerle birlikte yinelenir
+    const sonrakiler = gocler().filter((f) => f >= '0014_sorumlu_toplu.sql')
+    expect(sonrakiler[0]).toBe('0014_sorumlu_toplu.sql')
+    for (const f of sonrakiler) await pool.query(gocSql(f))
     expect(await govde()).toBe(once)
     const { rows } = await pool.query(`select tgname from pg_trigger where tgrelid = 'public.firms'::regclass and not tgisinternal and tgname = 'firms_sorumlu_duzle'`)
     expect(rows).toHaveLength(1)

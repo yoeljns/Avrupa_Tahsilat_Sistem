@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Building2, EyeOff, History, LayoutDashboard, ListChecks, Tags, TriangleAlert, Users, type LucideIcon } from 'lucide-react'
+import { BellRing, Building2, EyeOff, History, LayoutDashboard, ListChecks, Tags, TriangleAlert, Users, type LucideIcon } from 'lucide-react'
 
 // Yönetim paneli menüsü: geniş ekranda solda yapışkan gruplu liste, dar ekranda yatay kaydırılan sekmeler.
 
@@ -37,7 +37,13 @@ function gruplar(yonetici: boolean, sahip: boolean): Grup[] {
         { href: '/yonetim/haric-firmalar', ad: 'Takip Dışı Firmalar', ikon: EyeOff, aciklama: 'Hesaba katılmayan firma kodları' },
       ],
     },
-    { baslik: 'Kayıtlar', ogeler: [{ href: '/yonetim/denetim', ad: 'Denetim Kaydı', ikon: History, aciklama: 'Kim, ne zaman, neyi değiştirdi' }] },
+    {
+      baslik: 'Kayıtlar',
+      ogeler: [
+        { href: '/yonetim/denetim', ad: 'Denetim Kaydı', ikon: History, aciklama: 'Kim, ne zaman, neyi değiştirdi' },
+        ...(yonetici ? [{ href: '/yonetim/yedek', ad: 'Yedek ve hatırlatmalar', ikon: BellRing, aciklama: 'Günlük yedek, irsaliye uyarısı' }] : []),
+      ],
+    },
   ]
   if (sahip) {
     liste.push({

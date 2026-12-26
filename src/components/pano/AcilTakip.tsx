@@ -51,8 +51,8 @@ const ROZET_RENGI: Record<AcilOlcut, string> = {
   hafta: 'bg-blue-50 text-blue-700 ring-blue-200',
 }
 
-const TH = 'border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold whitespace-nowrap text-slate-600'
-const TD = 'border-b border-slate-100 px-3 py-2 align-top whitespace-nowrap'
+const TH = 'border-b border-slate-200 bg-slate-50 px-3 py-2 print:px-2 text-xs font-semibold whitespace-nowrap text-slate-600'
+const TD = 'border-b border-slate-100 px-3 py-2 align-top whitespace-nowrap print:px-2'
 const ALT_SATIR = 'block text-[11px] leading-4 font-normal text-slate-500'
 const YOK = <span className="text-slate-300">–</span>
 
@@ -184,7 +184,7 @@ export default function AcilTakip({ durum, model, ayar, bugun, veriEski }: Props
                       return (
                         <tr key={s.firm_id} className="break-inside-avoid hover:bg-blue-50/40">
                           {/* Esnek sütun: kalan yerin hepsi; uzun ad "…" ile kısalır, tamamı ipucunda */}
-                          <td className={TD + ' w-full max-w-0 min-w-[12rem]'} title={s.ad}>
+                          <td className={TD + ' w-full max-w-0 min-w-[12rem] print:min-w-[9rem]'} title={s.ad}>
                             <Link href={`/firmalar/${s.firm_id}`} className="group flex items-baseline gap-2">
                               <span className="shrink-0 font-semibold text-blue-700 group-hover:underline">{s.kod}</span>
                               <span className="min-w-0 truncate text-slate-800 group-hover:underline">{s.ad}</span>
@@ -209,7 +209,7 @@ export default function AcilTakip({ durum, model, ayar, bugun, veriEski }: Props
                           </td>
                           <td className={TD + ' text-right tabular-nums text-slate-800'}>{s.gun7 > 0 ? eur(s.gun7) : YOK}</td>
                           <td className={TD + ' text-right font-semibold tabular-nums text-slate-900'}>{eur(s.toplam_kalan)}</td>
-                          <td className={TD + ' min-w-[13.5rem] xl:min-w-[16rem]'}>
+                          <td className={TD + ' min-w-[13.5rem] xl:min-w-[16rem] print:min-w-[7.5rem]'}>
                             <Rozetler olcutler={model.rozetler[s.firm_id] ?? []} />
                           </td>
                         </tr>

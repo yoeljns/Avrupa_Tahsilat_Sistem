@@ -8,6 +8,7 @@ import { geciciSifre } from '@/lib/guvenlik/geciciSifre'
 import { oturumlariKapat } from '@/lib/guvenlik/oturumKapat'
 import { isaretiGeriAl, isaretle } from '@/lib/guvenlik/sifirlamaIsareti'
 import { createAdminSupabase } from '@/lib/supabase/admin'
+import { alicidanCikar } from '@/lib/yedek/alicilar'
 
 export const runtime = 'nodejs'
 
@@ -33,6 +34,8 @@ export const runtime = 'nodejs'
 //  * Kimlik sunucusunda aynı e-postayla PROFİLSİZ bir hesap varsa (dışarıdan
 //    kendi kendine açılmış kayıt) silinir ve temiz hesap açılır — o kaydı açanın
 //    şifresi ya da oturumu yeni hesaba taşınmaz.
+//  * Kapatılan ya da Pazarlamacı yapılan hesap yedek e-postasının alıcılarından da çıkar
+//    (yedek bütün firmaların verisini taşır; yedek/alicilar.ts).
 
 /** Kimlik sunucusundaki yasak süresi: ~100 yıl (kaldırmak için 'none') */
 const YASAK_SURESI = '876000h'
@@ -138,7 +141,8 @@ export async function POST(request: Request) {
         newValue: { role: body.role },
       },
     ])
-    return NextResponse.json({ ok: true, tempPassword: password })
+    const yedek = body.role === 'pazarlamaci' ? await alicidanCikar(admin, email, session, 'Pazarlamacı hesabı açıldı') : {}
+    return NextResponse.json({ ok: true, tempPassword: password, ...yedek })
   }
 
   // update
@@ -225,5 +229,7 @@ export async function POST(request: Request) {
   }
 
   await denetimYaz()
-  return NextResponse.json({ ok: true, tempPassword: newPassword, ...(uyarilar.length > 0 ? { uyari: uyarilar.join(' ') } : {}) })
+  const yedek = pasiflesiyor || updates.role === 'pazarlamaci' ? await alicidanCikar(admin, target.email, session, pasiflesiyor ? 'Hesap kapatıldı' : 'Hesap Pazarlamacı yapıldı') : {}
+  if (yedek.uyari) uyarilar.push(yedek.uyari)
+  return NextResponse.json({ ok: true, tempPassword: newPassword, bilgi: yedek.bilgi, ...(uyarilar.length > 0 ? { uyari: uyarilar.join(' ') } : {}) })
 }

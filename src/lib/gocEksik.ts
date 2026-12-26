@@ -65,3 +65,26 @@ export function gocEksikMi(yer: string, e: unknown): boolean {
   console.error(`${yer} (göç eksik):`, e)
   return true
 }
+
+/**
+ * Sayfanın EK verisi: ana okumanın YANINDA (aynı Promise.all içinde) istenir; alınamaması sayfayı
+ * bozmaz. Üç hal birbirinden ayrılır, çünkü ekranda farklı görünür:
+ *   * { veri, hata: false }        → bölüm çizilir
+ *   * { veri: null, hata: false }  → göçü henüz uygulanmamış: bölüm hiç görünmez
+ *   * { veri: null, hata: true }   → o an alınamadı: bölüm yerinde "alınamadı" yazar. Sessizce
+ *                                    gizlenseydi kullanıcı "kayıt yok" sanırdı.
+ */
+export type EkVeri<T> = { veri: T; hata: false } | { veri: null; hata: boolean }
+
+/** Bölüm yerinde gösterilecek yazı (`hata: true` iken) */
+export const EK_VERI_ALINAMADI = 'Bu bölüm şu anda alınamadı. Sayfayı yenileyip tekrar deneyin.'
+
+export async function ekVeri<T>(yer: string, istek: Promise<T>): Promise<EkVeri<T>> {
+  try {
+    return { veri: await istek, hata: false }
+  } catch (e) {
+    if (gocEksikMi(yer, e)) return { veri: null, hata: false }
+    console.error(`${yer} (ek veri alınamadı):`, e)
+    return { veri: null, hata: true }
+  }
+}

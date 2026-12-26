@@ -148,6 +148,19 @@ Boya/hırdavat toptan satışı için **alacak ve tahsilat takip sistemi**. Sat�
   yapmaz. Eski ödeme aracının `firma_eslestirme.json` dosyası (kısa ad → cari kodu) kabul edilir,
   ekran da aynı biçimde indirir (yüklediğiniz dosyanın kayıtları yenisinde durur). Sorumlusu olmayan
   firma sayısı **Pano**'da (yönetim rollerine) ve **Yönetim → Genel Bakış**'ta yazar.
+- **Günlük yedek:** sistem her gün belirlenen saatlerde (varsayılan 12:00 ve 18:30, Türkiye) üç Excel
+  dosyası üretir — *gelen ödemeler* (ödeme aracının yedeğiyle aynı 26 sütun; İçe Aktarım'a yeniden
+  verilebilir), *vadeli bakiyeler* ve *tam veri* (bütün kayıtlar) — sunucuda 60 gün saklar ve seçili
+  alıcılara e-postayla gönderir. Başarısız yedek en çok 3 kez yeniden denenir; sonuç Pano'da görünür,
+  sorun varsa Yönetici sayfanın başında kırmızı bir uyarı görür. Saatler, günler ve alıcılar **Yönetim →
+  Yedek ve hatırlatmalar**'dan ayarlanır (yalnız Yönetici); elle yedek de oradan alınır, eski dosyalar
+  oradan indirilir. Kurulum: aşağıda **7) Yedek e-postası**.
+- **İrsaliye yükleme uyarısı:** aynı saatlerde, o saatten sonra irsaliye dosyası yüklenmediyse
+  Tahsilat Yöneticilerinin ekranını kaplayan bir pencere açılır ("Şimdi yükle" / "Yapılıyor"), sesle
+  birlikte. "Yapılıyor" pencereyi 15 dakika susturur; dosya **onaylanıp aktarılınca** herkeste kapanır.
+  Kural sunucudadır: sayfayı yenilemek uyarıyı atlatmaz. Kimde açılacağı, süresi, sesi ve isteğe bağlı
+  hatırlatma e-postası aynı ekrandan ayarlanır. **Pano → Günlük işler** kartı bugünün yedeklerini ve
+  yüklemelerini gösterir (yönetim rolleri).
 - **Tahsilat Yöneticisi düzenlemeleri:** İrsaliye iptali, tutar/tip/vade değişikliği, taksitleri elle
   düzenleme. Her değişiklik **denetim kaydına** işlenir; aynı dosya yeniden yüklendiğinde
   düzenlemeler **asla ezilmez**.
@@ -241,6 +254,7 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
    Bu anahtar yalnız ilk kurulum sihirbazını korur.
 3. İsim: `CRON_SECRET`, değer: başka bir uzun rastgele değer (en az 16 karakter). Gece otomatik
    hesabını yalnız Vercel'in zamanlayıcısının başlatabilmesini sağlar (aşağıdaki nota bakın).
+   **Günlük yedek bu değer olmadan hiç çalışmaz.**
 4. **Save** deyin, sonra **Deployments** sekmesinden son deploy'un menüsünden **Redeploy** yapın
    (env değişkenlerinin uygulanması için şart).
 
@@ -251,7 +265,7 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
    **`0005_hiz_rls.sql`** → **`0006_takvim.sql`** → **`0007_kategoriler.sql`** →
    **`0008_duzeltmeler.sql`** → **`0009_bakiye_tablosu.sql`** → **`0010_rapor.sql`** →
    **`0011_guvenlik.sql`** → **`0012_borclar.sql`** → **`0013_pano_acil.sql`** →
-   **`0014_sorumlu_toplu.sql`** (her birinin içeriğini yapıştırıp **Run**).
+   **`0014_sorumlu_toplu.sql`** → **`0015_yedek_uyari.sql`** (her birinin içeriğini yapıştırıp **Run**).
 3. Hepsinde "Success" görmelisiniz. Verileriniz silinmez. **Eski bir dosyayı tek başına yeniden
    çalıştırmayın:** her dosya, içindeki fonksiyonları o dosyadaki haliyle yeniden yazar; sonraki
    dosyaların aynı fonksiyonlara getirdiği yenilikler kaybolur (ör. `0005`, `0006`, `0007` ya da
@@ -294,6 +308,10 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
 > **`0014` uygulanmamışsa** yalnız **Listeden toplu ata**'nın son adımı çalışmaz: liste okunur,
 > önizleme gelir, "… firmaya sorumlu ata" düğmesi "Toplu atama için veritabanı güncellemesi gerekli
 > (0014)." iletisini verir ve hiçbir firma değişmez. Tablodan tek tek atama olağan çalışır.
+>
+> **`0015` uygulanmamışsa** yedek alınmaz ve irsaliye uyarısı açılmaz; Pano'da **Günlük işler** kartı
+> görünmez, **Yönetim → Yedek ve hatırlatmalar** "Veritabanı güncellemesi gerekli" der. Diğer her şey
+> olağan çalışır.
 
 > **Acil takip eşikleri:** ekrandan ayarlanmaz; hiçbir şey yapmazsanız varsayılanlar geçerlidir (ilk 5
 > firma, 30 gün, 1.000 €). Değiştirmek için Supabase → **SQL Editor**'de:
@@ -322,6 +340,13 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
 > (00:00–01:15 UTC) ve günde en fazla bir kez çalışır, rakam döndürmez; pencere dışındaki
 > her çağrı reddedilir. Hesap o gece başarısız olursa anahtarsız kipte ertesi geceye kalır
 > (Pano → **Yeniden Hesapla** ile elle yapılabilir).
+
+> **Günlük işler (0015):** `vercel.json`'daki `schedules` kaydı 5 dakikada bir
+> `/tahsilat/api/cron/gunluk-isler` ucunu çağırır. Uç, ayarlardaki saatlerden sonuncusunun yedeği
+> alınmış mı diye bakar; çoğu çağrı hiçbir iş yapmadan döner. Çağrının geç ya da iki kez gelmesi zarar
+> vermez (saat başına tek yedek). Yalnız üretim dağıtımında çalışır ve `CRON_SECRET` **zorunludur**.
+> Kontrol: Vercel → proje → **Logs**'ta `/api/cron/gunluk-isler` çağrıları; elle bir çağrı:
+> `vercel schedules invoke gunluk-isler`.
 
 > **Sürüm geri alma notu (0007):** Migration'lar geri uyumludur — eski uygulama sürümü yeni
 > şemayla çalışmaya devam eder. **Ancak** panelden yeni bir satış kategorisi oluşturup
@@ -362,6 +387,86 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
 Bundan sonrası rutin: yeni irsaliye/ödeme dosyalarını aynı sayfadan yüklersiniz. Aynı kayıtlar
 güncellenir, yeniler eklenir, sizin yaptığınız düzenlemeler korunur ve mutabakat otomatik
 yeniden hesaplanır.
+
+### 7) Yedek e-postası (bir kez)
+
+Bu adım yapılana kadar e-posta gitmez; `CRON_SECRET` tanımlıysa yedek yine alınır ve sunucuda saklanır,
+tanımlı değilse saatli yedek de alınmaz. E-postalar [Resend](https://resend.com) ile gönderilir; ücretsiz
+planı (günde 100 e-posta) yeterlidir.
+
+1. Resend'de hesap açın → **Domains → Add Domain**: gönderen adresin alan adını olduğu gibi ekleyin
+   (gönderen `ornek@sirket.com` ise `sirket.com`; yalnız bir alt alan adını eklemek yetmez). Bölge:
+   İrlanda (`eu-west-1`). **Receiving** kapalı kalsın.
+2. Resend'in gösterdiği DNS kayıtlarını, alan adını yöneten kişi **aynen** ekler. Kayıtlar `send` ve
+   `resend._domainkey` gibi ayrı adlara yazılır; şirketin var olan e-postasını etkilemez. Doğrulama
+   çoğu zaman 15 dakika, en çok 72 saat sürer.
+3. **API Keys → Create**: yetki **Sending access**, alan adı yalnız bu alan adı. Anahtar bir kez
+   gösterilir; doğrudan Vercel'e yapıştırın, yazışmada paylaşmayın.
+4. Vercel → proje → **Settings → Environment Variables**, ortam olarak **yalnız Production**:
+
+   | Ad | Değer |
+   |---|---|
+   | `RESEND_API_KEY` | 3. adımdaki anahtar |
+   | `YEDEK_GONDEREN` | gönderen: `Avrupa Tahsilat <ornek@sirket.com>` ya da yalın adres |
+   | `CRON_SECRET` | 3) numaralı kurulum adımında girdiyseniz dokunmayın |
+
+5. **Deployments** → son üretim dağıtımı → **Redeploy** (değerler ancak yeni dağıtımda geçerli olur).
+6. Uygulamada **Yönetim → Yedek ve hatırlatmalar**: alıcıları seçip **Kaydet**, sonra **Şimdi yedek
+   gönder**. Sayfanın üstündeki kutu eksik kalan ayarı yazar. İlk e-posta istenmeyen klasörüne
+   düşebilir; göndereni güvenli listeye ekleyin.
+
+Bilmeniz gerekenler:
+
+- Yedek **bütün firmaların** kayıtlarını taşır ve Resend'den geçer; Resend hesap ve gönderim
+  kayıtlarını ABD'de tutar. Alıcı listesini kısa tutun. Kapatılan ya da Pazarlamacı yapılan hesap
+  listeden kendiliğinden çıkar; hesabı olmayan alıcıyı listeden siz çıkarırsınız.
+- Ekler toplam 18 MB'ı aşarsa e-posta yalnız özetle gider; dosyaları Yönetici uygulamadan indirir.
+- Yedek saatinde bir dosya içe aktarılıyorsa sistem bitmesini en çok bir dakika bekler. Bitmezse yedek
+  yine alınır ve eksik olabileceği e-postanın başında, **Son yedekler** listesinde ve dosyada yazar.
+- Yedek dosyaları Supabase'de `yedekler` adlı **özel** alanda 60 gün durur (Supabase → Storage).
+  Süresi dolan dosyayı uygulama kendisi siler; yedeğin kaydı kalır.
+
+### Yedekten geri yükleme
+
+*Tam veri* dosyası (`tam-veri_….xlsx`) **boş** bir veritabanına yüklenir. Betik, hedefte tek bir firma,
+irsaliye ya da ödeme varsa hiçbir şey yazmadan durur: çalışan sistemin üzerine yükleme yapılamaz.
+Gerekenler: bu depo, Node.js 20 ya da üstü (bir kez `npm ci`) ve dosyanın değiştirilmemiş hali.
+
+1. **Yeni veritabanı:** Supabase'de boş bir proje açın ve 4. adımdaki migration dosyalarının hepsini
+   sırayla çalıştırın.
+2. **Bağlantı adresi:** Supabase → **Connect** → *Session pooler* adresini alın, `[YOUR-PASSWORD]`
+   yerine veritabanı şifresini yazın (şifredeki `#`, `?`, `&` gibi işaretler yüzde koduyla: `#` → `%23`).
+   Aynı projede **Database Settings → SSL Configuration → Download Certificate** ile sertifikayı bu
+   deponun klasörüne indirin ve adresin sonuna ekleyin:
+   `?sslmode=verify-full&sslrootcert=prod-ca-2021.crt` (dosyanın adı neyse o). Betik, uzak sunucuya
+   şifrelenmemiş bağlantı kurmaz. Adres şifreyi içerir; kimseyle paylaşmayın.
+3. **Yükleme** (kendi bilgisayarınızda, deponun klasöründe). Adres sorulduğunda yapıştırılır; böylece
+   komut geçmişinde kalmaz:
+
+   ```powershell
+   # Windows (PowerShell)
+   $env:GERI_YUKLE_URL = Read-Host "Adres"
+   node betikler/geri-yukle.mjs "tam-veri_2026-12-26_1200.xlsx"
+   ```
+   ```bash
+   # macOS / Linux
+   read -rs GERI_YUKLE_URL && export GERI_YUKLE_URL
+   node betikler/geri-yukle.mjs "tam-veri_2026-12-26_1200.xlsx"
+   ```
+
+   Betik önce dosyayı denetler: içeriği yedek alındığı günkü gibi değilse (bozulmuş ya da elle
+   değiştirilmişse) hiçbir şey yüklemez; başka bir kopyayla deneyin. Bütün yükleme tek işlemdir: her
+   tablonun kayıt sayısı dosyadakiyle karşılaştırılır; biri tutmazsa ya da bağlantı koparsa veritabanı
+   boş kalır, baştan denersiniz. Betik sonunda sayıları yan yana yazar.
+4. **Uygulamayı bağlayın:** Vercel'deki Supabase değişkenlerini yeni projeye çevirip **Redeploy** yapın.
+5. **Hesaplar:** `/setup` sayfasında kurulumu çalıştırın, sonra **Yönetim → Kullanıcılar**'dan eksik
+   hesapları açın. Şifreler yedekte yoktur; kimlerin hangi rolde olduğu dosyanın `profiles` sayfasında
+   yazar. Hesap aynı e-posta ile açılınca firmaların sorumlu eşlemesi kendiliğinden geri gelir.
+6. **Yönetim → Genel Bakış → Yeniden Hesapla.** Ödemelerin borçlara dağılımı ve bakiyeler yedekte tutulmaz, bu adımda
+   yeniden hesaplanır. Pano'daki toplam kalan borcu yedeğin e-postasındaki rakamla karşılaştırın.
+
+Yedekte **olmayanlar**: şifreler ve oturumlar, giriş denemeleri, hesap sonuçları (6. adımda yeniden
+oluşur), içe aktarma önizlemelerinin geçici satırları, eski yedek dosyaları.
 
 ### Test ortamı (önizleme)
 
@@ -479,6 +584,17 @@ Zamanlanmış işler yalnız canlıda çalışır; test ortamında **Yeniden Hes
   (deneme sayacı, giriş doğrulaması, oturum kapatma, sıfırlama işareti, gece hesabı kilidi)
   çağıranın servis rolü olduğunu kendi içinde de denetler.
 
+**Yedekler**
+- Yedek bütün firmaların verisini taşır. Alıcıları yalnız Yönetici görür ve değiştirir; her değişiklik
+  denetim kaydına yazılır (adresleri orada da yalnız Yönetici görür). Uygulamadaki hiçbir hesapta geçmeyen
+  bir alan adına alıcı eklenirken ayrıca sorulur.
+- Kapalı hesap ve Pazarlamacı hesabı yedek alamaz: listeye eklenemez, hesap kapatılınca ya da rolü
+  değişince listeden çıkar, her gönderimden önce yeniden denetlenir (`rpc_yedek_alamayanlar`).
+- Dosyalar özel bir depolama alanındadır: herkese açık adresleri yoktur, yalnız Yönetici, uygulamanın
+  yetki denetleyen ucundan indirir. Şifre, oturum ve giriş denemesi hiçbir dosyada yoktur.
+- Zamanlanmış uç yalnız `CRON_SECRET` ile çalışır (tanımlı değilse kapalıdır); canlı veriye bağlı
+  önizlemede hiç çalışmaz. Gönderim anahtarı (`RESEND_API_KEY`) tarayıcıya, ekrana ya da günlüğe yazılmaz.
+
 **Supabase ayarları (panelden, bir kez)**
 1. **Authentication → Sign In / Providers →** "Allow new users to sign up" → **kapalı**. Kullanıcıları
    yalnız Yönetici oluşturur; dışarıdan hesap açılması gerekmez. (Açık kalsa da böyle bir hesap
@@ -532,6 +648,10 @@ Zamanlanmış işler yalnız canlıda çalışır; test ortamında **Yeniden Hes
 | Kural kaydı / önizleme "Düzenli ifade bazı metinlerde çok yavaş çalışıyor" diyor | İfadede iç içe ya da art arda sınırsız yineleme var. Sadeleştirin (sabit önek / sonek, belirli uzunluk) ya da "içerir" / "başlar" koşulu kullanın. |
 | İrsaliye önizleme "Dosya makul sürede işlenemedi" diyor | Dosya çok büyük ya da bir tanıma kuralındaki düzenli ifade bu dosyada çok yavaş. **Yönetim → Tanıma Kuralları**'ndaki düzenli ifadeleri sadeleştirin, dosyayı yeniden deneyin. |
 | Her girişte "Yeni şifrenizi belirleyin" sayfası açılıyor | Geçici şifreyle giriyorsunuz. Kendi şifrenizi belirleyin; ardından uygulama açılır. |
+| Pano'da "Yedek (…) alınmadı: zamanlayıcı çalışmadı." yazıyor | `CRON_SECRET` tanımlı değil ya da değişken girildikten sonra yeniden dağıtım yapılmamış. Vercel → **Settings → Environment Variables** sayfasına bakın; düzeltince **Redeploy** yapın. Bu arada **Şimdi yedek gönder** ile elle yedek alınabilir. |
+| Pano'da "Yedek (…) tamamlanamadı." yazıyor | Neden aynı satırda yazar: *anahtar geçersiz* → `RESEND_API_KEY`; *göndereni kabul etmedi* → alan adı Resend'de doğrulanmamış ya da `YEDEK_GONDEREN` başka bir alan adından; *sunucuya yazılamadı* → Supabase → Storage. Dosyalar üretildiyse **Son yedekler** listesinden indirilebilir. |
+| Yedeğin e-postasında ya da listede "tamamlanmamış bir içe aktarmanın kayıtlarını da taşıyor" yazıyor | Yedek alınırken bir içe aktarma sürüyordu ya da yarıda kaldı. Aynı dosyayı İçe Aktarım'dan yeniden yükleyip onaylayın, sonra **Şimdi yedek gönder** deyin. Geri yükleme için bu yedeği değil, uyarısız olanı kullanın. |
+| Yedek e-postası gelmiyor, listede "Yalnız saklandı" yazıyor | Alıcı seçilmemiş ya da e-posta gönderimi kurulmamış (bkz. **7) Yedek e-postası**). "Gönderildi" yazıyorsa ileti istenmeyen klasöründe olabilir. |
 | İçe aktarma "yetkiniz yok" diyor | İçe aktarmayı yalnız Yönetici ve Tahsilat Yöneticisi yapabilir. |
 | Rakamlar beklediğinizden farklı | **İnceleme** sayfasını kontrol edin: sınıflandırma bekleyenler, iadeler ve 31/12 kayıtları hesaplara katılmaz. Panodaki **Yeniden Hesapla** ile mutabakatı hemen tazeleyebilirsiniz (her gece kendiliğinden de yapılır). EUR tutarı boş ödemeler hiçbir borca yazılmaz: **İnceleme → Ödeme Tutarı**'ndan EUR girin. **Yönetim → Genel Bakış** veri sağlığını tek ekranda gösterir. |
 | Çok sayıda irsaliye "Sınıflandırılmadı" | **Yönetim → Tanıma Kuralları**: sağdaki "Tanınmayan Belge No kalıpları"na tıklayın, deneme kutusunda sonucu görün, uygun kuralı ekleyip **Etkiyi önizle → Kaydet ve uygula**. |
@@ -692,6 +812,36 @@ npm run build        # üretim derlemesi
   - `firms.pazarlamaci_email` hangi yoldan yazılırsa yazılsın veritabanı tetikleyicisi kenar boşluğunu
     atar ve harfleri küçültür (`sorumlu_eposta_duzle`): görünürlük kuralı `my_firm_ids()` boşluk
     kırpmadan karşılaştırır. Tetikleyici hiçbir yazmayı reddetmez.
+- **Günlük yedek ve irsaliye uyarısı (0015)** (`src/lib/gunluk/`, `src/lib/yedek/`): saatler ("dilim")
+  ayardır; zamanlayıcı onları bilmez, 5 dakikada bir `api/cron/gunluk-isler`'i çağırır.
+  - **Kural tek yerdedir:** hangi dilimin geçtiği ve uyarının açık olup olmadığı `gunluk/dilim.ts`'te
+    (saf). Zamanlayıcı, durum ucu (`api/uyari/durum`), Pano kartı (`gunluk/kart.ts` + `yazilar.ts`) ve
+    ayar ekranı oradan okur; tarayıcıda kural yoktur.
+  - **Yedeğin işi** `yedek/calistir.ts`: `rpc_yedek_al` dilimi atomik alır (iki çağrıdan biri), üç dosya
+    üretilir (`topla.ts`), özel kovaya yazılır (`depo.ts`), gönderilir (`eposta.ts`). Her adım bitince
+    kaydedilir; yeniden deneme yalnız eksik kalanı yapar. Gönderim aynı ileti için aynı
+    `Idempotency-Key`'i taşır: ileti metnine o anın saatini yazmayın, yoksa yeniden deneme ikinci bir
+    e-posta gönderir.
+  - İçe aktarma tek veritabanı işlemi değildir. Yedek, bitmemiş bir aktarmanın kayıtlarını görürse
+    (`topla.ts` → `bitmemisAktarma`) bekleyip yeniden okur; bitmezse uyarısıyla gider.
+  - **Yeni tablo ekleyen her göç** tabloyu `yedek/kapsam.ts`'teki iki listeden birine yazar:
+    `YEDEK_TABLOLARI` (geri yükleme sırası ve kuralıyla) ya da `YEDEK_DISI` (nedeniyle).
+    `yedekVeri.int.test.ts` eksik tabloyu yakalar, dosyayı boş bir veritabanına geri yükler ve hesabın
+    aynı çıktığını sınar. Kitabın biçimi `tamVeriKitabi.ts`'tedir ve `betikler/geri-yukle.mjs` ona
+    dayanır: ikisi birlikte değişir. Tablo başına içerik özeti de ikisinde aynı hesaplanır.
+  - *Gelen ödemeler* dosyası içe aktarmadan geçtiğinde hiçbir kaydı değiştirmemelidir (aynı test).
+    HEDEF FİŞ NO / HEDEF AÇIK EUR sütunları bu biçimde yoktur: dosyada olmayan sütun kayıtlı değeri
+    silmez (`odemelerHedef.test.ts`).
+  - **Uyarı penceresi** (`src/components/IrsaliyeUyarisi.tsx`) tarayıcının kendi `<dialog>`'udur ve açık
+    başka pencerenin üstünde açılır. Kullanıcının yazdığını kaybettirebilecek ekranlar
+    `useKaydedilmemis(değişti)`, dosya aktaran ekranlar `useAktarimSuruyor(sürüyor)` ile haber verir
+    (`gunluk/mesgul.ts`); yeni bir form yazarsanız siz de çağırın. Kaydedildikten sonra da yazısı
+    ekranda duran form köküne `data-kendi-bildirir` alır; yoksa kayıtlı yazı "kaydedilmemiş" sayılır.
+  - Ses `public/uyari.wav`'dır; `node betikler/uyari-sesi.mjs` üretir (dışarıdan alınmış ses yok).
+  - **Yerel deneme:** `RESEND_BASE_URL` gönderimi sahte bir uca çevirir; yalnız yerelde dikkate alınır.
+- **Sayfanın ek verisi:** bir sayfaya yeni göçe bağlı bir bölüm eklerken onu ana okumanın **yanında**
+  (`Promise.all`) `ekVeri(yer, istek)` ile isteyin (`src/lib/gocEksik.ts`): göç yoksa bölüm görünmez, o an
+  alınamadıysa yerinde "alınamadı" yazar, sayfanın gerisi her durumda çalışır.
 - **Pencereler** (`src/components/ui/Modal.tsx`; onay pencereleri `ConfirmDialog`): pencere sayfanın
   en üst katmanında, `document.body`'nin altında çizilir. Açan satırın yarı saydamlığını, üst
   çubuğun altında kalmayı ve **yazı boyutunu** devralmaz: içeriğin yazı boyutunu pencerenin içinde

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { tamYol } from '@/lib/adres'
 import { useYenile } from '@/lib/gezinme/yenile'
 
@@ -50,9 +51,15 @@ export default function ResetDataPanel() {
         </li>
         <li>
           <strong>Korunur:</strong> firmalar ve pazarlamacı eşleşmeleri, kullanıcılar ve şifreler, takip dışı firma
-          listesi, denetim kaydı (bu sıfırlama da denetime işlenir).
+          listesi, denetim kaydı (bu sıfırlama da denetime işlenir), alınmış yedekler.
         </li>
-        <li>Bu işlem GERİ ALINAMAZ. Sonrasında dosyaları yeniden yükleyerek sıfırdan başlarsınız.</li>
+        <li>
+          Bu işlem GERİ ALINAMAZ. Sonrasında dosyaları yeniden yükleyerek sıfırdan başlarsınız. Önce{' '}
+          <Link href="/yonetim/yedek" className="font-semibold underline">
+            elle yedek alın
+          </Link>
+          .
+        </li>
       </ul>
 
       <label className="mt-4 block text-sm font-medium text-red-900">

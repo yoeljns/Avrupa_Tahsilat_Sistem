@@ -56,6 +56,11 @@ export interface OdemeRecord {
   hasKodu: boolean
   /** Dosyada detay kolonları (AÇIKLAMA/ALACAKLI/KDV/DURUM) var mıydı? Yoksa mevcut değerler korunur. */
   hasDetails: boolean
+  /**
+   * Dosyada HEDEF kolonları (HEDEF FİŞ NO / HEDEF AÇIK EUR) var mıydı? Yoksa mevcut değerler korunur:
+   * 26 sütunlu yedekte bu iki kolon yoktur. (Eski sürümün hazırladığı önizlemelerde alan bulunmaz.)
+   */
+  hasHedef?: boolean
 }
 
 export interface OdemeInvalidRow {
@@ -178,6 +183,7 @@ export function parseOdemelerXlsx(buf: Buffer | ArrayBuffer): ParsedOdemeler {
     }
     const hasKodu = h.has('FIRMA KODU')
     const hasDetails = h.has('ACIKLAMA') || h.has('KAYIT DURUMU') || h.has('KDV 1/5 DURUMU')
+    const hasHedef = h.has('HEDEF FIS NO') || h.has('HEDEF ACIK EUR')
     if (!hasKodu && !h.has('FIRMA')) {
       warnings.push(`'${sheetName}' sayfasında ne FİRMA KODU ne FİRMA başlığı var — sayfa atlandı.`)
       continue
@@ -261,6 +267,7 @@ export function parseOdemelerXlsx(buf: Buffer | ArrayBuffer): ParsedOdemeler {
         isKdv: normText(kdv15Durumu) === 'EVET',
         hasKodu: koduVar,
         hasDetails,
+        hasHedef,
       })
     }
   }

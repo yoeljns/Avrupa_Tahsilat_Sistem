@@ -4,6 +4,8 @@ import type { Kural } from '@/lib/engine/kurallar'
 import type { BakiyeDokumSatiri, BakiyeFirma, BakiyeHucreSatiri } from '@/lib/bakiye/model'
 import type { BorcTarafi } from '@/lib/borclar/adres'
 import type { DokumKapsami, GecikmeVerisi, KalemVerisi } from '@/lib/borclar/gecikmeDokumu'
+import type { GunlukIsler } from '@/lib/gunluk/kart'
+import type { YedekYonetimi } from '@/lib/yedek/yonetim'
 import type { KategoriMeta, Taraf } from '@/lib/kategoriMeta'
 import { ayAraligi as ayAraligiHesapla, type TakvimFirmaSatiri } from '@/lib/takvim'
 
@@ -596,4 +598,17 @@ export interface RaporVerisi {
 /** PDF raporun bütün verisi — tek tur; RLS: pazarlamacı yalnız kendi firmaları. */
 export function raporVerisi(supabase: SupabaseClient, bugun = todayISO()): Promise<RaporVerisi> {
   return rpc<RaporVerisi>(supabase, 'rpc_rapor_verisi', { p_bugun: bugun })
+}
+
+// ---------------------------------------------------------------------------
+// Günlük yedek ve irsaliye uyarısı (0015)
+// ---------------------------------------------------------------------------
+/** Pano "Günlük işler" kartı ve uyarı penceresi; yönetim rolü değilse null. Alıcı adresi dönmez. */
+export function gunlukIsler(supabase: SupabaseClient, bugun = todayISO()): Promise<GunlukIsler | null> {
+  return rpc<GunlukIsler | null>(supabase, 'rpc_gunluk_isler', { p_gun: bugun })
+}
+
+/** Yönetim → "Yedek ve hatırlatmalar" ekranı; yönetici değilse null. */
+export function yedekYonetimi(supabase: SupabaseClient): Promise<YedekYonetimi | null> {
+  return rpc<YedekYonetimi | null>(supabase, 'rpc_yedek_yonetimi')
 }

@@ -485,6 +485,11 @@ const CATI_ETIKETLERI = new Set(['Link'])
 const CATI_CAGRILARI = new Set(['redirect', 'permanentRedirect', 'router.push', 'router.replace', 'router.prefetch'])
 /** Uygulamanın dışına çıkan ya da sayfada kalan düz adresler. */
 const DISARI = /^(#|https?:\/\/|mailto:|tel:)/
+/**
+ * SUNUCUDAN dış hizmete giden istekler: adres uygulamanın değildir, önek almaz. Dosya + ilk
+ * bağımsız değişkenin tam yazılışı; aynı dosyadaki başka bir fetch yine tamYol() ister.
+ */
+const DIS_HIZMET: Readonly<Record<string, string>> = { 'src/lib/yedek/eposta.ts': '`${ucAdresi()}/emails`' }
 /** Önekle başlayan dizgi: yalnız adres.ts yazabilir. */
 const ONEKLI = new RegExp(`^${TEMEL_YOL}(?:[/?#]|$)`)
 const ONEKI_YAZABILEN = new Set(['src/lib/adres.ts'])
@@ -519,7 +524,7 @@ function tara(dosya: string, kaynak: string, sayim: Sayim = { fetch: 0, konum: 0
       const [ilk, , ucuncu] = d.arguments
       if (/^((window|globalThis|self)\.)?fetch$/.test(cagri)) {
         sayim.fetch++
-        onekliOlmali(ilk, 'fetch', d)
+        if (!ilk || DIS_HIZMET[dosya] !== ilk.getText(sf)) onekliOlmali(ilk, 'fetch', d)
       } else if (/(^|\.)location\.(assign|replace)$/.test(cagri)) {
         sayim.konum++
         onekliOlmali(ilk, 'location', d)
@@ -628,6 +633,11 @@ describe('kaynaklar', () => {
     expect(ne(`redirect(durum ? tamYol('/login') : '/')`)).toHaveLength(1)
     expect(ne(`redirect('/tahsilat/login')`)).not.toEqual([])
     expect(ne(`const x = <Link href="/x">a</Link>; router.push('/x'); redirect('/login')`)).toEqual([])
+    // dış hizmet istisnası yalnız o dosyada ve yalnız o yazılışla geçer
+    const disIstek = 'fetch(`${ucAdresi()}/emails`, { method: "POST" })'
+    expect(tara('src/lib/yedek/eposta.ts', disIstek)).toEqual([])
+    expect(tara('src/lib/yedek/eposta.ts', 'fetch(`${ucAdresi()}/domains`)')).toHaveLength(1)
+    expect(ne(disIstek)).toHaveLength(1)
     // önek elle yazılmaz ("/tahsilat-detay" gibi başka adlar önek değildir)
     expect(ne(`const y = '/tahsilat/api/x'`)).toHaveLength(1)
     expect(ne(`const y = '/tahsilat'`)).toHaveLength(1)
