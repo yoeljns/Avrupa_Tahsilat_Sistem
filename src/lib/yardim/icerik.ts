@@ -131,7 +131,7 @@ export const PROSEDUR: Prosedur = {
           baslik: 'Aynı dosyayı yeniden yüklemek güvenlidir',
           satirlar: [
             'Aynı kayıtlar güncellenir, yeniler eklenir; hiçbir kayıt silinmez.',
-            'Elle yaptığınız düzeltmeler korunur: kategori, tutar, vade planı, elle girilen taksitler, iptal, ödemeye elle girilen EUR, sorumlu.',
+            'Elle yaptığınız düzeltmeler korunur: kategori, tutar, vade planı, elle girilen taksitler, iptal, ödemeye elle girilen EUR. Atadığınız sorumlu da korunur, ama yalnız bayi listesinde o firmanın sorumlu hücresi boşsa; doluysa listedeki geçerli olur.',
             'Düzelttiğiniz bir kaydın dosyadaki hâli sonradan değişirse kayıt İnceleme → **Çakışmalar** sekmesine düşer.',
           ],
         },
@@ -225,6 +225,26 @@ export const PROSEDUR: Prosedur = {
           tur: 'paragraf',
           metin:
             '**Yönetim → Bayiler ve Sorumlular** sayfasındaki tabloda firmaları işaretleyin, sorumluyu seçin ve "Sorumlu ata" deyin. Sorumlu; pazarlamacının hangi firmaları göreceğini, tablolardaki ve Excel\'deki SORUMLU sütununu ve raporlardaki sorumlu kırılımını belirler. Borç hesabını etkilemez.',
+        },
+        {
+          tur: 'paragraf',
+          metin:
+            'Çok sayıda firmayı bir kerede atamak için aynı sayfadaki **Listeden ata** bölümünü kullanın (Yönetici ya da Tahsilat Yöneticisi):',
+        },
+        {
+          tur: 'adimlar',
+          ogeler: [
+            'Firma ve sorumlu yazan iki sütunu Excel\'den kopyalayıp yapıştırın ya da dosyanın kendisini seçin (.xlsx, .xlsm). Borç tablosu olduğu gibi seçilebilir: "Vadeli Bakiyeler" sayfası ve sütunlar kendiliğinden bulunur; okunan sayfanın adı ekranda yazar, değiştirebilirsiniz. Dosya bilgisayarınızda okunur, sunucuya gönderilmez.',
+            'Önizlemeye bakın: her satır bir bölümdedir, hiçbir satır sessizce atlanmaz. Firma koddan, tam addan ya da unvandan bulunduysa kesin sayılır. **Kısa addan eşleşenler** yalnız öneridir: satırlara bakıp "kontrol ettim" kutusunu işaretleyin. Aynı ada benzeyen başka firma varsa altında yazar; yanlışsa "Firmayı değiştir" deyin. Sonradan yeni bir kısa ad çıkarsa işaret kalkar, yeniden bakmanız gerekir.',
+            'Eşleşmeyen ya da hangi firma olduğu kesin olmayan adlarda doğru firmayı seçin (neden sorulduğu satırda yazar); o satırı istemiyorsanız "Listeden çıkar" deyin. Aynı ad listede birden çok kez geçiyorsa her satır ayrı sorulur. Listedeki her sorumlu adı için hesabı bir kez seçersiniz; yalnız etkin pazarlamacı hesapları seçilebilir.',
+            'Başkasına atanmış bir firma, satırında **Üzerine yaz** işaretlenmeden değişmez. Listede olmayan firmalara dokunulmaz.',
+            '"… firmaya sorumlu ata" düğmesine basın ve onaylayın. Ya hepsi atanır ya hiçbiri: o sırada bir firmanın sorumlusu değiştiyse atama yapılmaz, önizleme yenilenir. Her firma için denetim kaydı düşer.',
+          ],
+        },
+        {
+          tur: 'paragraf',
+          metin:
+            'Aynı listeyi yeniden yüklemek zararsızdır: zaten atanmış satırlar "Zaten atanmış" görünür. **Eşleştirmeyi indir** düğmesi, bulunan ve sizin seçtiğiniz kısa ad – cari kodu eşlerini bilgisayarınıza kaydeder (kısa addan eşleşenler yalnız "kontrol ettim" kutusu işaretliyse yazılır); bir sonraki listede bu dosyayı seçerseniz aynı adlar yeniden sorulmaz. Eski eşleştirme dosyanızı seçtiyseniz içindeki kayıtlar yeni dosyada da durur.',
         },
 
         { tur: 'altbaslik', metin: 'Raporlar' },
@@ -447,7 +467,7 @@ export const PROSEDUR: Prosedur = {
             ],
             [
               '**Pano**',
-              'Genel durum: açık borç, vadesi geçmiş, yaklaşan vadeler, alacak, toplam tahsilat. "Vadesi Geçmiş", "7 Gün İçinde Vadesi Gelen" ve "30 Gün İçinde Vadesi Gelen" kartları Konsinye ve Peşin borcu birlikte sayar; rakamın altında Konsinye / Peşin ayrımı yazar. Kartların altında **Acil takip** listesi durur.',
+              'Genel durum: açık borç, vadesi geçmiş, yaklaşan vadeler, alacak, toplam tahsilat. "Vadesi Geçmiş", "7 Gün İçinde Vadesi Gelen" ve "30 Gün İçinde Vadesi Gelen" kartları Konsinye ve Peşin borcu birlikte sayar; rakamın altında Konsinye / Peşin ayrımı yazar. Kartların altında **Acil takip** listesi durur; sorumlusu olmayan firma varsa yönetim rollerine sayısı ve "Sorumlu ata" bağlantısı yazar.',
               'Üstte son hesabın zamanı yazar. Son ödeme kaydı bir haftadan eskiyse sarı bir uyarı çıkar: rakamlar o tarihe kadar yüklenen dosyalara göredir. "Vadesi Geçmiş" kartındaki altı noktalı çizgili rakama tıklayınca gecikme dökümü açılır: bütün firmalar, Konsinye ve Peşin birlikte. Acil takip\'te düğmeler listeyi seçilen ölçüte göre süzer ve sıralar (yanlarındaki sayı, o ölçüte giren firma sayısıdır); gecikmiş rakamı o firmanın dökümünü açar. En çok 12 firma görünür; "Tümünü Borçlar\'da gör" Borçlar takvimini aynı sıralamayla açar. Kategori kartlarına tıklayınca Borçlar sayfası o kategoriye süzülmüş açılır.',
             ],
             [
@@ -549,12 +569,12 @@ export const PROSEDUR: Prosedur = {
             [
               'Pazarlamacı hiç firma göremiyor',
               'Firmaların sorumlu e-postası, pazarlamacının giriş e-postasıyla aynı değil.',
-              'Yönetim → Bayiler ve Sorumlular\'da firmaları işaretleyip "Sorumlu ata" deyin.',
+              'Yönetim → Bayiler ve Sorumlular\'da firmaları işaretleyip "Sorumlu ata" deyin; liste elinizdeyse "Listeden ata"yı kullanın.',
             ],
             [
               'Tablolarda ve Excel\'de SORUMLU boş',
               'Firmalara sorumlu atanmamış.',
-              'Yönetim → Bayiler ve Sorumlular → "Sorumlusu olmayanlar" süzgeci → işaretleyip atayın.',
+              'Yönetim → Bayiler ve Sorumlular → "Sorumlusu olmayanlar" süzgeci → işaretleyip atayın ya da "Listeden ata" ile hepsini bir kerede atayın.',
             ],
             [
               'Çok sayıda irsaliye Sınıflandırılmadı',

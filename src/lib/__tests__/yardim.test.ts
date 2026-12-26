@@ -71,7 +71,7 @@ describe('içerik yapısı', () => {
     for (const ad of [...Object.values(ACIL_ETIKET).filter((a) => a !== 'Tümü'), 'Acil takip', 'Tümünü Borçlar\'da gör', 'Ödemesiz (30 gün)']) {
       expect(hepsi.toLocaleLowerCase('tr'), ad).toContain(ad.toLocaleLowerCase('tr'))
     }
-    for (const ad of ['Önizle', 'Onayla ve Aktar', 'Vazgeç', 'Kontrol edildi', 'Seçilenleri Onayla', 'Sorumlu ata', 'Yeniden Hesapla', 'Kapanan ayları göster', 'Bu iadeyi borca ekle']) {
+    for (const ad of ['Önizle', 'Onayla ve Aktar', 'Vazgeç', 'Kontrol edildi', 'Seçilenleri Onayla', 'Sorumlu ata', 'Listeden ata', 'Üzerine yaz', 'Listeden çıkar', 'Eşleştirmeyi indir', 'Zaten atanmış', 'Yeniden Hesapla', 'Kapanan ayları göster', 'Bu iadeyi borca ekle']) {
       expect(hepsi, ad).toContain(ad)
     }
   })

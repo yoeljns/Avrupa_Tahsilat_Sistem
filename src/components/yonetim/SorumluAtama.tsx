@@ -43,11 +43,20 @@ function sorumluAdi(email: string): string {
   return email.split('@')[0].toUpperCase()
 }
 
-export default function SorumluAtama({ firmalar, secenekler }: { firmalar: SorumluFirma[]; secenekler: SorumluSecenek[] }) {
+export default function SorumluAtama({
+  firmalar,
+  secenekler,
+  yalnizSorumlusuz = false,
+}: {
+  firmalar: SorumluFirma[]
+  secenekler: SorumluSecenek[]
+  /** açılışta "Sorumlusu olmayanlar" süzgeci seçili gelir (Pano'daki uyarının bağlantısı) */
+  yalnizSorumlusuz?: boolean
+}) {
   const yenile = useYenile()
   const toast = useToast()
   const [ara, setAra] = useState('')
-  const [suzgec, setSuzgec] = useState('hepsi') // 'hepsi' | 'bos' | e-posta
+  const [suzgec, setSuzgec] = useState(yalnizSorumlusuz ? 'bos' : 'hepsi') // 'hepsi' | 'bos' | e-posta
   const [secili, setSecili] = useState<Set<string>>(new Set())
   const [hedef, setHedef] = useState('')
   const [yeniEmail, setYeniEmail] = useState('')

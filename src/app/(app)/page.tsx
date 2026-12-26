@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { UserX } from 'lucide-react'
 import MigrationNeeded, { gocEksikMi } from '@/components/MigrationNeeded'
 import AcilTakip from '@/components/pano/AcilTakip'
 import RecomputeButton from '@/components/RecomputeButton'
@@ -12,6 +13,7 @@ import { acilAyarOku, acilDurumu, acilModeli } from '@/lib/pano/acilTakip'
 import { panoKategoriMeta, panoVadeKartlari } from '@/lib/pano/vadeKartlari'
 import { panoOzeti, veriTazeligi, type PanoOzeti, type VeriTazeligi } from '@/lib/queries'
 import { renkOf } from '@/lib/renkler'
+import { sorumlusuzUyarisi } from '@/lib/sorumlu/yazilar'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { tazelikDurumu } from '@/lib/tazelik'
 
@@ -96,6 +98,8 @@ export default async function DashboardPage() {
   const acilAyar = acilAyarOku(ozet.acil?.ayar)
   const acil = acilModeli(ozet.acil?.firmalar ?? [], bugun, acilAyar)
   const acilHali = acilDurumu(ozet.acil, session.role, acil.gorunumler.tumu.toplam > 0)
+  // Yalnız yönetim rollerine: veritabanı pazarlamacıya bu sayıyı hiç göndermez (null)
+  const sorumlusuz = sorumlusuzUyarisi(ozet.sorumlusuz)
 
   // Sağlayıcı döküm penceresini taşır: GecikmisDugmesi onun ALTINDA değilse düz yazı çizer
   // (tıklanmaz). Kategori rozetleri Pano özetinin kendi listesinden (ikinci veritabanı turu yok).
@@ -183,6 +187,16 @@ export default async function DashboardPage() {
           </Link>
         )}
       </div>
+
+      {sorumlusuz && (
+        <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-amber-900">
+          <UserX className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+          <span>{sorumlusuz}</span>
+          <Link href="/yonetim/bayiler?suzgec=bos#sorumlular" className="font-semibold underline print:hidden">
+            Sorumlu ata
+          </Link>
+        </p>
+      )}
 
       {/* 0013 göçü yoksa bölüm yerine yönetim rollerine tek satırlık not; Pano'nun gerisi çalışır */}
       {acilHali !== 'goc' ? (

@@ -1,22 +1,26 @@
 import Link from 'next/link'
 import { Building2, TriangleAlert } from 'lucide-react'
+import BolumeKaydir from '@/components/firmalar/BolumeKaydir'
 import ImportPanel from '@/components/ImportPanel'
+import ListedenAta from '@/components/yonetim/ListedenAta'
 import SorumluAtama, { type SorumluFirma, type SorumluSecenek } from '@/components/yonetim/SorumluAtama'
 import Badge from '@/components/ui/Badge'
 import Card, { CardTitle } from '@/components/ui/Card'
 import PageHeader from '@/components/ui/PageHeader'
 import { isAdminRole, requireRole } from '@/lib/auth'
 import { fetchAll } from '@/lib/db'
+import { ortamDurumu } from '@/lib/ortamDogrula'
 import { sorumluSecenekleri, yonetimOzeti } from '@/lib/queries'
 import { createServerSupabase } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
-export default async function BayilerPage() {
+export default async function BayilerPage({ searchParams }: { searchParams: Promise<{ suzgec?: string | string[] }> }) {
   const session = await requireRole(['yonetici', 'tahsilat_yoneticisi'])
   const supabase = await createServerSupabase()
+  const yalnizSorumlusuz = (await searchParams).suzgec === 'bos'
 
-  const [firms, ozet, secenekVerisi] = await Promise.all([
+  const [firms, ozet, secenekVerisi, ortam] = await Promise.all([
     fetchAll<{ id: string; code_norm: string; name: string; city: string | null; pazarlamaci_email: string | null }>((from, to) =>
       supabase.from('firms').select('id, code_norm, name, city, pazarlamaci_email').order('code_norm').range(from, to),
     ),
@@ -24,6 +28,7 @@ export default async function BayilerPage() {
     yonetimOzeti(supabase).catch(() => null),
     // Atama seçenekleri: kullanıcılar + kullanımdaki e-postalar (0009 yoksa atama tablosu gösterilmez)
     sorumluSecenekleri(supabase).catch(() => null),
+    ortamDurumu(),
   ])
   const eslesmeyen = ozet ? new Set(ozet.eslesmeyen_sorumlular) : null
 
@@ -68,8 +73,8 @@ export default async function BayilerPage() {
         title="Bayiler ve Sorumlular"
         description={
           <>
-            Firma adları ve şehirler bayi listesi dosyasından gelir. <strong>Sorumlu (pazarlamacı) atamaları</strong> dosyadan ya da aşağıdaki
-            tablodan yapılır. Pazarlamacılar panelde yalnız kendilerine atanmış firmaları görür.
+            Firma adları ve şehirler bayi listesi dosyasından gelir. <strong>Sorumlu (pazarlamacı) atamaları</strong> bayi listesinden, yapıştırılan
+            bir listeden ya da aşağıdaki tablodan yapılır. Pazarlamacılar panelde yalnız kendilerine atanmış firmaları görür.
           </>
         }
       />
@@ -103,43 +108,52 @@ export default async function BayilerPage() {
         </div>
       )}
 
-      {secenekVerisi && <SorumluAtama firmalar={atamaFirmalari} secenekler={secenekler} />}
+      {secenekVerisi && <ListedenAta firmalar={atamaFirmalari} hesaplar={secenekVerisi.kullanicilar} yazmaKapali={ortam.yazma === 'kilitli'} />}
+
+      {secenekVerisi && (
+        <div id="sorumlular">
+          <SorumluAtama firmalar={atamaFirmalari} secenekler={secenekler} yalnizSorumlusuz={yalnizSorumlusuz} />
+          <BolumeKaydir id="sorumlular" />
+        </div>
+      )}
 
       <Card padded={false} className="max-w-3xl">
         <div className="border-b border-slate-100 px-5 py-4">
           <CardTitle sub={`${firms.length.toLocaleString('tr-TR')} firma, ${satirlar.length} sorumlu`}>Pazarlamacı dağılımı</CardTitle>
         </div>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
-              <th className="px-5 py-2 font-medium">Sorumlu e-postası</th>
-              <th className="px-3 py-2 font-medium">Kullanıcı</th>
-              <th className="px-5 py-2 text-right font-medium">Firma</th>
-            </tr>
-          </thead>
-          <tbody>
-            {satirlar.map(([email, count]) => (
-              <tr key={email} className="border-b border-slate-100">
-                <td className="px-5 py-2">{email}</td>
-                <td className="px-3 py-2">
-                  {eslesmeyen === null ? (
-                    <span className="text-xs text-slate-400">—</span>
-                  ) : eslesmeyen.has(email) ? (
-                    <Badge tone="amber">aktif kullanıcı yok</Badge>
-                  ) : (
-                    <Badge tone="green">eşleşti</Badge>
-                  )}
-                </td>
-                <td className="px-5 py-2 text-right tabular-nums">{count}</td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
+                <th className="px-5 py-2 font-medium">Sorumlu e-postası</th>
+                <th className="px-3 py-2 font-medium">Kullanıcı</th>
+                <th className="px-5 py-2 text-right font-medium">Firma</th>
               </tr>
-            ))}
-            <tr>
-              <td className="px-5 py-2 text-slate-500">Sorumlusu atanmamış</td>
-              <td className="px-3 py-2">{unassigned > 0 ? <Badge tone="amber">yalnız yönetim görür</Badge> : null}</td>
-              <td className="px-5 py-2 text-right tabular-nums text-slate-500">{unassigned}</td>
-            </tr>
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {satirlar.map(([email, count]) => (
+                <tr key={email} className="border-b border-slate-100">
+                  <td className="px-5 py-2 [overflow-wrap:anywhere]">{email}</td>
+                  <td className="px-3 py-2">
+                    {eslesmeyen === null ? (
+                      <span className="text-xs text-slate-400">—</span>
+                    ) : eslesmeyen.has(email) ? (
+                      <Badge tone="amber">aktif kullanıcı yok</Badge>
+                    ) : (
+                      <Badge tone="green">eşleşti</Badge>
+                    )}
+                  </td>
+                  <td className="px-5 py-2 text-right tabular-nums">{count}</td>
+                </tr>
+              ))}
+              <tr>
+                <td className="px-5 py-2 text-slate-500">Sorumlusu atanmamış</td>
+                <td className="px-3 py-2">{unassigned > 0 ? <Badge tone="amber">yalnız yönetim görür</Badge> : null}</td>
+                <td className="px-5 py-2 text-right tabular-nums text-slate-500">{unassigned}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </Card>
     </div>
   )

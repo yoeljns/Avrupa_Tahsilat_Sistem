@@ -113,8 +113,8 @@ function saglikListesi(o: YonetimOzeti): SaglikOgesi[] {
       ad: 'Sorumlusu olmayan firma',
       sayi: o.firmalar.sorumlusuz,
       aciklama: 'Pazarlamacı atanmamış; yalnız yönetim rolleri görür.',
-      href: '/yonetim/bayiler',
-      eylem: 'Bayi listesine git',
+      href: '/yonetim/bayiler?suzgec=bos#sorumlular',
+      eylem: 'Sorumlu ata',
     },
     {
       ad: 'Sorumlusu kullanıcıyla eşleşmeyen firma',

@@ -66,6 +66,8 @@ const YALNIZ_SERVIS = [
   'oturum_gecerli(timestamp with time zone,uuid,timestamp with time zone)',
   'oturum_acilis_ani(uuid)',
   'bulk_set_installment_remaining(jsonb)',
+  'rpc_sorumlu_toplu_ata(jsonb,uuid,text)',
+  'sorumlu_eposta_duzle(text)',
   'yalniz_servis()',
 ]
 
@@ -80,6 +82,7 @@ const IC_DENETIMLI: Array<[string, string]> = [
   ['rpc_gece_hesabi_al(date)', `public.rpc_gece_hesabi_al(date '2031-01-01')`],
   ['rpc_gece_hesabi_birak(date)', `public.rpc_gece_hesabi_birak(date '2031-01-01')`],
   ['bulk_set_installment_remaining(jsonb)', `public.bulk_set_installment_remaining('[]'::jsonb)`],
+  ['rpc_sorumlu_toplu_ata(jsonb,uuid,text)', `public.rpc_sorumlu_toplu_ata('[{"firm_id": "00000000-0000-0000-0000-0000000fffff", "email": "yok@t.local"}]'::jsonb, null, null)`],
   ['yalniz_servis()', `public.yalniz_servis()`],
 ]
 

@@ -138,6 +138,16 @@ Boya/hırdavat toptan satışı için **alacak ve tahsilat takip sistemi**. Sat�
   (pazarlamacı) atanır ya da kaldırılır — dosya yüklemeden. Sorumlu; pazarlamacının hangi
   firmaları göreceğini ve tablolardaki / Excel'deki SORUMLU sütununu belirler; borç hesabını
   etkilemez. Bayi listesi yeniden yüklendiğinde dosyadaki **boş** sorumlu hücresi mevcut atamayı silmez.
+- **Listeden toplu ata** (aynı sayfada): firma ve sorumlu yazan iki sütun yapıştırılır ya da Excel
+  dosyası (`.xlsx` / `.xlsm`) seçilir; elle tutulan borç tablosu olduğu gibi seçilebilir. Dosya
+  **tarayıcıda** okunur, sunucuya yalnız onaylanan atamalar gider. Önizleme zorunludur ve kaynaktaki
+  her satır bir durumda sayılır: atanacak · firma seçin · firma bulunamadı · hesap seçin · çelişki ·
+  başkasına atanmış · zaten atanmış … Kısa addan bulunan firmalar yalnız öneridir ve "kontrol ettim"
+  işareti, başkasına atanmış firmalar satır satır "Üzerine yaz" işareti ister. Atama ya bütünüyle
+  yapılır ya hiç yapılmaz; firma başına bir denetim kaydı düşer; aynı liste ikinci kez değişiklik
+  yapmaz. Eski ödeme aracının `firma_eslestirme.json` dosyası (kısa ad → cari kodu) kabul edilir,
+  ekran da aynı biçimde indirir (yüklediğiniz dosyanın kayıtları yenisinde durur). Sorumlusu olmayan
+  firma sayısı **Pano**'da (yönetim rollerine) ve **Yönetim → Genel Bakış**'ta yazar.
 - **Tahsilat Yöneticisi düzenlemeleri:** İrsaliye iptali, tutar/tip/vade değişikliği, taksitleri elle
   düzenleme. Her değişiklik **denetim kaydına** işlenir; aynı dosya yeniden yüklendiğinde
   düzenlemeler **asla ezilmez**.
@@ -240,13 +250,14 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
    **`0002_havuz_tahsis.sql`** → **`0003_kdv_eslestirme.sql`** → **`0004_hiz.sql`** →
    **`0005_hiz_rls.sql`** → **`0006_takvim.sql`** → **`0007_kategoriler.sql`** →
    **`0008_duzeltmeler.sql`** → **`0009_bakiye_tablosu.sql`** → **`0010_rapor.sql`** →
-   **`0011_guvenlik.sql`** → **`0012_borclar.sql`** → **`0013_pano_acil.sql`** (her birinin içeriğini
-   yapıştırıp **Run**).
+   **`0011_guvenlik.sql`** → **`0012_borclar.sql`** → **`0013_pano_acil.sql`** →
+   **`0014_sorumlu_toplu.sql`** (her birinin içeriğini yapıştırıp **Run**).
 3. Hepsinde "Success" görmelisiniz. Verileriniz silinmez. **Eski bir dosyayı tek başına yeniden
    çalıştırmayın:** her dosya, içindeki fonksiyonları o dosyadaki haliyle yeniden yazar; sonraki
    dosyaların aynı fonksiyonlara getirdiği yenilikler kaybolur (ör. `0005`, `0006`, `0007` ya da
    `0008` tek başına çalıştırılırsa `0012`'nin Pano, Firmalar ya da Borçlar'a eklediği rakamlar,
-   bunlardan biri ya da `0012` tek başına çalıştırılırsa `0013`'ün **Acil takip** verisi gider).
+   bunlardan biri ya da `0012` tek başına çalıştırılırsa `0013`'ün **Acil takip** verisi ve Pano'daki
+   "… firmanın sorumlusu yok" satırı gider).
    Böyle olduysa o dosyadan sonraki bütün dosyaları sırayla, **son dosyaya kadar**
    yeniden çalıştırın: `0003` ve sonrası için bu güvenlidir. `0001` ve `0002`, sonraki dosyalar
    uygulandıktan sonra yeniden çalıştırılırsa `cannot drop columns from view` hatası verir: zaten
@@ -274,10 +285,15 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
 > yeniden yayınlamak gerekmez (dosyanın sonundaki `notify pgrst` Supabase'in şema önbelleğini
 > yeniler).
 >
-> **`0013` uygulanmamışsa** yalnız Pano'daki **Acil takip** eksik kalır: yerine yönetim rollerine
-> "Acil takip için veritabanı güncellemesi gerekli (0013)." yazar, pazarlamacıya hiçbir şey yazılmaz.
+> **`0013` uygulanmamışsa** Pano'da **Acil takip** eksik kalır: yerine yönetim rollerine "Acil takip
+> için veritabanı güncellemesi gerekli (0013)." yazar, pazarlamacıya hiçbir şey yazılmaz. Pano'daki
+> "… firmanın sorumlusu yok" satırı da çıkmaz (sayı **Yönetim → Genel Bakış**'ta yine yazar).
 > Borçlar'da "Gecikme yükü" ve "7 günde vadesi gelen" sıralamaları ile "Ödemesiz" kutusu görünmez.
 > Diğer her şey olağan çalışır.
+>
+> **`0014` uygulanmamışsa** yalnız **Listeden toplu ata**'nın son adımı çalışmaz: liste okunur,
+> önizleme gelir, "… firmaya sorumlu ata" düğmesi "Toplu atama için veritabanı güncellemesi gerekli
+> (0014)." iletisini verir ve hiçbir firma değişmez. Tablodan tek tek atama olağan çalışır.
 
 > **Acil takip eşikleri:** ekrandan ayarlanmaz; hiçbir şey yapmazsanız varsayılanlar geçerlidir (ilk 5
 > firma, 30 gün, 1.000 €). Değiştirmek için Supabase → **SQL Editor**'de:
@@ -335,7 +351,8 @@ Gerekenler: [GitHub](https://github.com) hesabı (bu repo), [Vercel](https://ver
 ### 6) Verileri yükleyin (sıra önemli)
 1. `yy@avrupagroup.com` ile giriş yapın.
 2. **Yönetim → Bayiler ve Sorumlular** → bayi Excel'ini yükleyin (firma adları + pazarlamacı
-   eşlemesi). Sorumlular aynı sayfadaki tablodan da atanabilir (firmaları işaretleyin → **Sorumlu ata**).
+   eşlemesi). Sorumlular aynı sayfadaki tablodan (firmaları işaretleyin → **Sorumlu ata**) ya da bir
+   listeden (**Listeden ata**) da atanabilir.
 3. **İçe Aktarım** → sol panelden **irsaliye .xls** dosyasını yükleyin → önizlemeyi kontrol edin →
    **Onayla ve Aktar**.
 4. Aynı sayfadan **ödemeler .xlsx** dosyasını yükleyin → önizleme → **Onayla ve Aktar**.
@@ -499,8 +516,9 @@ Zamanlanmış işler yalnız canlıda çalışır; test ortamında **Yeniden Hes
 | "Eksik ortam değişkeni" hatası veya site sizi sürekli `/setup`'a atıyor | Vercel → Settings → Environment Variables'da Supabase anahtarlarının ve `SETUP_SECRET`'ın olduğundan emin olun (README adım 2–3), sonra **Redeploy** yapın. |
 | `/setup` "Veritabanına ulaşılamadı" diyor | 4. adımdaki SQL henüz çalıştırılmamış. `0001_init.sql`'i Supabase SQL Editor'de çalıştırın. |
 | `/setup` "Kurulum daha önce tamamlanmış" diyor | Normal — kullanıcılar zaten oluşturulmuş. Yeni kullanıcı/şifre işlemleri **Yönetim → Kullanıcılar**'dan yapılır. |
-| Pazarlamacı hiç firma göremiyor | Firmaların sorumlu e-postası ile kullanıcının giriş e-postası birebir aynı olmalı. **Yönetim → Bayiler ve Sorumlular**'da firmaları işaretleyip **Sorumlu ata** deyin (ya da bayi listesini güncelleyip yeniden yükleyin). |
-| Excel'de / tablolarda SORUMLU sütunu boş | Firmalara henüz sorumlu atanmamış. **Yönetim → Bayiler ve Sorumlular** → "Sorumlusu olmayanlar" süzgeci → işaretleyip atayın. |
+| Pazarlamacı hiç firma göremiyor | Firmaların sorumlu e-postası ile kullanıcının giriş e-postası birebir aynı olmalı. **Yönetim → Bayiler ve Sorumlular**'da firmaları işaretleyip **Sorumlu ata** deyin, **Listeden ata** ile hepsini bir kerede atayın ya da bayi listesini güncelleyip yeniden yükleyin. |
+| Excel'de / tablolarda SORUMLU sütunu boş | Firmalara henüz sorumlu atanmamış. **Yönetim → Bayiler ve Sorumlular** → "Sorumlusu olmayanlar" süzgeci → işaretleyip atayın ya da **Listeden ata**'yı kullanın. |
+| **Listeden ata** "Toplu atama için veritabanı güncellemesi gerekli (0014)" diyor | `0014_sorumlu_toplu.sql` henüz çalıştırılmamış. 4. adımdaki dosyaları sırayla, **son dosyaya kadar** çalıştırın. Önizleme bu dosya olmadan da çalışır; yalnız atama yapılamaz. |
 | "Excel'e aktar" ya da "PDF indir" hata veriyor | `https://www.dayson.tech/tahsilat/api/saglik?belge=1` açın: `belge.excel.ok` ve `belge.pdf.ok` **true** olmalı (sunucu örnek birer dosya üretip boyutlarını döndürür). "Veritabanı güncellemesi (0009 / 0010) uygulanmamış" iletisi geliyorsa 4. adımdaki ilgili dosyayı çalıştırın. |
 | Pano'da kart başlığı "Vadesi Geçmiş (Konsinye)", Firmalar'da sütun başlığı "Vadesi geçmiş (Konsinye)" yazıyor ya da Borçlar "Veritabanı güncellemesi gerekli" diyor | `0012_borclar.sql` henüz çalıştırılmamış ya da ondan sonra eski bir migration dosyası tek başına yeniden çalıştırılmış. 4. adımdaki dosyaları sırayla, **son dosyaya kadar** çalıştırın; sayfalar bir sonraki açılışta düzelir. |
 | Pano'da "Acil takip için veritabanı güncellemesi gerekli (0013)." yazıyor | `0013_pano_acil.sql` henüz çalıştırılmamış ya da ondan sonra eski bir migration dosyası tek başına yeniden çalıştırılmış. 4. adımdaki dosyaları sırayla, **son dosyaya kadar** çalıştırın. |
@@ -651,6 +669,29 @@ npm run build        # üretim derlemesi
     sayfa açılırken `window.history.replaceState` ile temizlemeyin:** çatı bu çağrıyı "geri yükleme" sayıp
     bekleyen gezinmeyi atar; tablo kurulurken tıklanmış menü bağlantısı kaybolur (yavaş sunucu
     taklidiyle denendi: 8 tıklamanın 8'i kayboldu; adrese dokunulmayınca hiçbiri).
+- **Listeden toplu ata (0014)** (`src/lib/sorumlu/`, `src/components/yonetim/ListedenAta.tsx`): liste
+  **tarayıcıda** okunur ve eşleştirilir; sunucuya yalnız onaylanan `{firmId, email, eski}` satırları
+  gider. Modüller saftır: `liste.ts` (metin / sayfa → satırlar; atlanan her satır nedeniyle),
+  `kitap.ts` + `dosya.ts` (Excel; SheetJS yalnız dosya seçilince yüklenir), `eslestir.ts` (eşleşme
+  sırası, satır durumları, atanacaklar), `takmaAd.ts` (`firma_eslestirme.json`), `yazilar.ts`.
+  - **Her kaynak satırı tam bir durumda sayılır** (`SATIR_DURUMLARI`); yeni bir durum eklerseniz
+    ekranda bir bölümü de olmalıdır, yoksa satır sessizce kaybolur.
+  - Kesin sayılan eşleşmeler: kod, eşleştirme dosyası, tam ad ve unvan (yazılan **her** sözcüğün
+    karşılığı var, unvanın kalanı yalnız LTD / SAN / TİC gibi ekler, aynı sözcükle başlayan başka firma
+    yok). **Yazılan ek atılmaz:** "ÖZ-SAN BOYA" için "ÖZ BOYA" yalnız adaydır, kullanıcı seçer. Harf
+    benzerliği tahmini yoktur.
+  - Kısa ad **öneridir**, "kontrol ettim" işareti olmadan atanmaz; satır "zaten atanmış" ya da
+    "yinelenen" çıksa da bakılacaklar arasında görünür (tahmin yanlışsa asıl firma sorumlusuz
+    kalırdı). Onaylar **görülene** verilir: `kisaAdAnahtari` (firma + yazı) ve `uzerineAnahtari`
+    (firma + şimdiki sorumlu + hedef) değişirse işaret düşer; onay penceresi açıldığı andaki listeyi
+    gösterir ve onu gönderir.
+  - Satır kalkınca sonraki satır imlecin altına kayar: önizleme bölümü çift tıklamanın ikinci tıkını
+    yok sayar (`src/lib/tekrarTik.ts`). Düğmesi satırı kaldıran yeni listelerde de kullanın.
+  - `rpc_sorumlu_toplu_ata` tek işlemdir: `eski` tutmuyorsa, firma yoksa ya da hedef etkin pazarlamacı
+    değilse **hiçbir şey yazmaz** ve nedeni döner (uç `409` verir, ekran yenilenir).
+  - `firms.pazarlamaci_email` hangi yoldan yazılırsa yazılsın veritabanı tetikleyicisi kenar boşluğunu
+    atar ve harfleri küçültür (`sorumlu_eposta_duzle`): görünürlük kuralı `my_firm_ids()` boşluk
+    kırpmadan karşılaştırır. Tetikleyici hiçbir yazmayı reddetmez.
 - **Pencereler** (`src/components/ui/Modal.tsx`; onay pencereleri `ConfirmDialog`): pencere sayfanın
   en üst katmanında, `document.body`'nin altında çizilir. Açan satırın yarı saydamlığını, üst
   çubuğun altında kalmayı ve **yazı boyutunu** devralmaz: içeriğin yazı boyutunu pencerenin içinde

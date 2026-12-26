@@ -34,7 +34,16 @@ export async function dosyaIndir(url: string, yedekAd: string): Promise<IndirmeS
     return { ok: false, error: veri?.error ?? `Dosya indirilemedi (${res.status}).`, status: res.status }
   }
   const dosyaAdi = dosyaAdiCoz(res.headers.get('Content-Disposition'), yedekAd)
-  const blob = await res.blob()
+  kaydet(await res.blob(), dosyaAdi)
+  return { ok: true, dosyaAdi }
+}
+
+/** Tarayıcıda üretilmiş metni dosya olarak indirir (sunucuya gitmez) */
+export function metniIndir(metin: string, dosyaAdi: string, tur: string): void {
+  kaydet(new Blob([metin], { type: `${tur};charset=utf-8` }), dosyaAdi)
+}
+
+function kaydet(blob: Blob, dosyaAdi: string): void {
   const adres = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = adres
@@ -45,5 +54,4 @@ export async function dosyaIndir(url: string, yedekAd: string): Promise<IndirmeS
   a.remove()
   // Bazı tarayıcılar indirme başlamadan adresi geri alınca dosyayı keser
   setTimeout(() => URL.revokeObjectURL(adres), 10_000)
-  return { ok: true, dosyaAdi }
 }

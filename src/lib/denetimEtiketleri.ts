@@ -68,7 +68,7 @@ export const ALAN_ETIKETLERI: Record<string, string> = {
   sorumlu: 'sorumlu',
 }
 
-const ROL_ETIKETLERI: Record<string, string> = {
+export const ROL_ETIKETLERI: Record<string, string> = {
   yonetici: 'Yönetici',
   tahsilat_yoneticisi: 'Tahsilat Yöneticisi',
   pazarlamaci: 'Pazarlamacı',
